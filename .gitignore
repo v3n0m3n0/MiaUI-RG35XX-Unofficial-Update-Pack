@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# Staging & build output
+build/
+staging/
+
+# OS & Editors
+.vscode/
+.idea/
+.cache/
+*.swp
+.DS_Store
+Thumbs.db

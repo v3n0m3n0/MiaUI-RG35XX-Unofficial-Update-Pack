@@ -1,0 +1,21 @@
+MiaUI RG35XX Unofficial Update Pack
+Copyright (c) 2026 @v3n0m3n0
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This distribution is an UNOFFICIAL community update pack built for:
+- MiaUI-GPU-RG35XX (https://github.com/miaui-cfw/MiaUI-GPU-RG35XX)
+  Includes the unmodified MiaUI v3.0.0 Updater.pak installer
+  (updater/launch.sh and updater/local_updater.py).
+
+Additional upstream & third-party projects incorporated or integrated:
+- MinUI (https://github.com/shauninman/MinUI-Legacy-RG35XX) - MIT License
+- Koriki / Batocera (https://github.com/rg35xx-cfw/Koriki)
+- RetroAchievements / rcheevos (https://github.com/RetroAchievements/rcheevos) - MIT License
+- Libretro Database, Thumbnails & Common Headers (https://github.com/libretro)
+
+Corresponding Source for all modified C and Go components delivered by
+this release is provided in MiaUI-RG35XX-Extensions-src_v1.0.0.tar.gz.
