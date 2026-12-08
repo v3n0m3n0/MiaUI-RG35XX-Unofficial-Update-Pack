@@ -193,6 +193,32 @@ class TestReleasePack(unittest.TestCase):
                     for pat in SENSITIVE_PATTERNS:
                         self.assertNotIn(pat, mraw, f"Sensitive pattern {pat!r} in src tarball {m.name}")
 
+    def test_publish_dry_run_and_redaction(self):
+        import contextlib
+        import io
+        import tools.publish_release as pr
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            info = pr.publish_release(dry_run=True)
+        out = buf.getvalue()
+        ver = _version()
+        self.assertEqual(info["owner"], "v3n0m3n0")
+        self.assertEqual(info["repo"], "MiaUI-RG35XX-Unofficial-Update-Pack")
+        self.assertEqual(info["tag"], f"v{ver}")
+        self.assertEqual(
+            set(info["assets"]),
+            {
+                f"MiaUI-Unofficial-Update-Pack_v{ver}.zip",
+                f"MiaUI-RG35XX-Extensions-src_v{ver}.tar.gz",
+                "README.md",
+                "SHA256SUMS.txt",
+            },
+        )
+        redacted = pr.redact_token("Authorization: Bearer ghp_SecretToken123!", "ghp_SecretToken123!")
+        self.assertNotIn("ghp_SecretToken123!", redacted)
+        self.assertNotIn("ghp_SecretToken123!", out)
+
 
 if __name__ == "__main__":
     unittest.main()
