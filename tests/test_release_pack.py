@@ -219,6 +219,29 @@ class TestReleasePack(unittest.TestCase):
         self.assertNotIn("ghp_SecretToken123!", redacted)
         self.assertNotIn("ghp_SecretToken123!", out)
 
+    def test_docs_images_clean_and_linked(self):
+        import struct
+
+        readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertNotIn("````carousel", readme_text)
+        expected = ("webui-files.png", "webui-bios.png", "webui-scraper.png", "webui-cheats.png")
+        for fname in expected:
+            img_path = REPO_ROOT / "docs" / "images" / fname
+            self.assertTrue(img_path.is_file(), f"Missing screenshot: {img_path}")
+            self.assertIn(f"docs/images/{fname}", readme_text)
+            raw = img_path.read_bytes()
+            self.assertTrue(raw.startswith(b"\x89PNG\r\n\x1a\n"))
+            pos = 8
+            while pos < len(raw):
+                ln, typ = struct.unpack(">I4s", raw[pos:pos + 8])
+                chunk_name = typ.decode("ascii", "replace")
+                self.assertIn(
+                    chunk_name,
+                    {"IHDR", "PLTE", "IDAT", "IEND", "tRNS", "sRGB", "gAMA"},
+                    f"Unexpected PNG chunk {chunk_name} in {fname}",
+                )
+                pos += 12 + ln
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -9,7 +9,7 @@ This document describes the repository layout, MiaUI `Updater.pak` contract, and
 - `tools/build_release.py` — Packages compiled ARMv7 artifacts (`miaui-web-manager`, `minui.elf`, `minarch.elf`) from sibling `../RG35XX`, generates CRC32-named `update_<crc32>.tar.gz` with `plan.json` as member `0`, builds `release/MiaUI-Unofficial-Update-Pack_v<ver>.zip` and GPL-3.0 `release/MiaUI-RG35XX-Extensions-src_v<ver>.tar.gz`, and writes `release/SHA256SUMS.txt`.
 - `tools/publish_release.py` — Provisions/pushes `v3n0m3n0/MiaUI-RG35XX-Unofficial-Update-Pack`, creates tag `v<ver>`, and uploads release assets via `git credential fill` + GitHub REST API.
 - `tests/test_release_pack.py` — Automated verification suite (tar member order, CRC32/MD5 integrity, POSIX ZIP modes & LF, `series(["3.0.0"])` check, clean Corresponding Source archive, `SHA256SUMS.txt`, and raw-byte sensitive-data scanner).
-- `docs/images/` — Live WebUI screenshots captured on RG35XX (`webui-scraper.png`, `webui-cheats.png`).
+- `docs/images/` — WebUI screenshots (`webui-files.png` & `webui-bios.png` captured against loopback mock `/userdata`, plus `webui-scraper.png` & `webui-cheats.png` captured live on RG35XX).
 
 ## MiaUI `plan.json` Placement Contract
 

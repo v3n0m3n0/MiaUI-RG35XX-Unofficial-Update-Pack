@@ -61,13 +61,15 @@ MiaUI's official `local_updater.py` checks free space strictly before writing an
 
 ---
 
-## Web Manager Screenshots (Live RG35XX)
+## Web Manager Screenshots
 
-````carousel
-![MiaUI Web Manager — Box Art & Descriptions Studio](docs/images/webui-scraper.png)
-<!-- slide -->
-![MiaUI Web Manager — Cheats Hub](docs/images/webui-cheats.png)
-````
+| Files Manager *(Mock `/userdata`)* | BIOS Manager *(48 Systems, Mock `/userdata`)* |
+|---|---|
+| ![MiaUI Web Manager — Files Tab](docs/images/webui-files.png) | ![MiaUI Web Manager — BIOS Tab](docs/images/webui-bios.png) |
+
+| Box Art & Descriptions Studio *(Live RG35XX)* | Cheats Hub *(Live RG35XX)* |
+|---|---|
+| ![MiaUI Web Manager — Box Art & Descriptions Studio](docs/images/webui-scraper.png) | ![MiaUI Web Manager — Cheats Hub](docs/images/webui-cheats.png) |
 
 ---
 
