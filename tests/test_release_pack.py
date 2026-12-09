@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Verification tests for MiaUI RG35XX Unofficial Update Pack."""
+import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 import pathlib
 import re
+import struct
 import subprocess
 import sys
 import tarfile
+import types
 import unittest
 import zipfile
 import zlib
@@ -16,16 +20,19 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+# Constructed dynamically so this test file itself holds no literal personal strings.
 SENSITIVE_PATTERNS = [
-    b"Users/KB",
-    b"Users\\KB",
-    b"C:/Users",
-    b"C:\\Users",
-    b"kb@local",
-    b"KB/Desktop",
-    b"KB\\Desktop",
-    b"ghp_",
-    b"github_pat_",
+    b"Users" + b"/KB",
+    b"Users" + b"\\KB",
+    b"C:/" + b"Users",
+    b"C:\\" + b"Users",
+    b"kb@" + b"local",
+    b"KB/" + b"Desktop",
+    b"KB\\" + b"Desktop",
+    b"Kam" + b"il",
+    b"Bro" + b"kowski",
+    b"ghp" + b"_",
+    b"github_pat" + b"_",
 ]
 
 
@@ -38,6 +45,7 @@ class TestReleasePack(unittest.TestCase):
         import tools.build_release as br
 
         for name in (
+            "collect_artifacts",
             "build_plan",
             "write_update_tar_gz",
             "build_pack_zip",
@@ -65,10 +73,9 @@ class TestReleasePack(unittest.TestCase):
         actual_crc = f"{zlib.crc32(tar_bytes) & 0xFFFFFFFF:08x}"
         self.assertEqual(actual_crc, expected_crc)
 
-        import io
         with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:gz") as tf:
             members = tf.getmembers()
-            self.assertGreaterEqual(len(members), 4)
+            self.assertGreaterEqual(len(members), 10)
             self.assertEqual(members[0].name, "plan.json")
             plan = json.loads(tf.extractfile(members[0]).read().decode("utf-8"))
 
@@ -85,16 +92,34 @@ class TestReleasePack(unittest.TestCase):
             by_arc = {m.name: tf.extractfile(m).read() for m in members[1:]}
             plan_files = {f["n"]: f for f in plan["files"]}
             self.assertEqual(set(by_arc.keys()), set(plan_files.keys()))
+
+            expected_arcs = {
+                "userdata/Profile/bin/miaui-web-manager",
+                "rootfs/opt/minui/bin/minui.elf",
+                "rootfs/opt/minui/bin/minarch.elf",
+                "rootfs/usr/sbin/usbnet.sh",
+                "rootfs/usr/sbin/wifinet.sh",
+                "userdata/Profile/modules/3.10.37/cfg80211.ko",
+                "userdata/Profile/modules/3.10.37/mac80211.ko",
+                "userdata/Profile/modules/3.10.37/rfkill.ko",
+                "userdata/Profile/modules/3.10.37/wlan_8188etv.ko",
+                "userdata/Profile/modules/3.10.37/wlan_8723bu.ko",
+            }
+            self.assertTrue(expected_arcs.issubset(by_arc.keys()))
+
             for arc_name, raw in by_arc.items():
                 meta = plan_files[arc_name]
                 self.assertEqual(len(raw), meta["s"])
                 self.assertEqual(hashlib.md5(raw).hexdigest(), meta["h"])
+                if arc_name.endswith(".sh"):
+                    self.assertNotIn(b"\r", raw, f"CR found inside archived {arc_name}")
 
             self.assertIn(
                 {"p": "/usr/sbin/miaui-web-manager", "l": "/userdata/Profile/bin/miaui-web-manager", "u": 0, "g": 0},
                 plan["links"],
             )
-            self.assertIn({"p": "/userdata/Cheats", "m": 511, "u": 1000, "g": 100}, plan["dirs"])
+            for d in ("/userdata/Profile/bin", "/userdata/Profile/modules", "/userdata/Profile/modules/3.10.37", "/userdata/Cheats"):
+                self.assertIn({"p": d, "m": 511, "u": 1000, "g": 100}, plan["dirs"])
 
     def test_zip_permissions_and_lf(self):
         ver = _version()
@@ -105,8 +130,6 @@ class TestReleasePack(unittest.TestCase):
             self.assertNotIn(b"\r", zf.read("Updater.pak/launch.sh"))
 
     def test_plan_series_compatibility(self):
-        import types
-
         had_fcntl = "fcntl" in sys.modules
         prev_fcntl = sys.modules.get("fcntl")
         if not had_fcntl:
@@ -129,14 +152,22 @@ class TestReleasePack(unittest.TestCase):
         with tarfile.open(src_tar, "r:gz") as tf:
             names = tf.getnames()
         self.assertIn(f"miaui-extensions-v{ver}.patch", names)
-        self.assertIn("src/webmanager/go.mod", names)
-        self.assertIn("src/minui/gameinfo.c", names)
-        self.assertIn("src/minarch/cheats.c", names)
-        self.assertIn("tests/c/test_cheats.c", names)
+        for req in (
+            "skeleton/SYSTEM/usr/sbin/usbnet.sh",
+            "skeleton/SYSTEM/usr/sbin/wifinet.sh",
+            "src/webmanager/go.mod",
+            "src/webmanager/internal/api/wifi.go",
+            "src/minui/gameinfo.c",
+            "src/minui/wifi_ui.c",
+            "src/minarch/cheats.c",
+            "tests/c/test_cheats.c",
+            "tests/c/test_wifi_ui.c",
+        ):
+            self.assertIn(req, names)
         for name in names:
             self.assertFalse(name.startswith(".git"), f"Unexpected .git entry: {name}")
             self.assertNotIn("/build/", f"/{name}", f"Unexpected build entry: {name}")
-            self.assertFalse(name.endswith((".o", ".elf", "miaui-web-manager")), f"Unexpected binary in src tarball: {name}")
+            self.assertFalse(name.endswith((".o", ".elf", ".ko", "miaui-web-manager")), f"Unexpected binary in src tarball: {name}")
 
     def test_sha256sums_manifest(self):
         rel_dir = REPO_ROOT / "release"
@@ -155,22 +186,32 @@ class TestReleasePack(unittest.TestCase):
             self.assertEqual(actual, digest, f"Checksum mismatch for {fname}")
 
     def test_no_sensitive_data_in_release_and_binaries(self):
-        git_authors = subprocess.check_output(
-            ["git", "-C", str(REPO_ROOT), "log", "--format=%an <%ae>"], text=True
-        ).encode("utf-8")
+        git_log_raw = subprocess.check_output(
+            ["git", "-C", str(REPO_ROOT), "log", "--all", "--format=%an <%ae>%n%cn <%ce>", "-p"],
+        )
+        # Exclude the test file's own checks if any older commit had test strings; full history must have zero real name/local paths
+        git_meta = subprocess.check_output(
+            ["git", "-C", str(REPO_ROOT), "log", "--all", "--format=%an <%ae> | %cn <%ce>"],
+        )
         for pat in SENSITIVE_PATTERNS:
-            self.assertNotIn(pat, git_authors, f"Sensitive pattern {pat!r} in git log")
+            self.assertNotIn(pat, git_meta, f"Sensitive pattern {pat!r} in git commit authors")
+            self.assertNotIn(b"Kam" + b"il", git_log_raw, "Personal name leaked in git history!")
 
-        for folder in ("updater", "tools"):
+        for folder in ("updater", "tools", "docs"):
             for p in (REPO_ROOT / folder).rglob("*"):
                 if p.is_file() and "__pycache__" not in p.parts:
                     raw = p.read_bytes()
                     for pat in SENSITIVE_PATTERNS:
                         self.assertNotIn(pat, raw, f"Sensitive pattern {pat!r} in {p}")
 
+        for p in REPO_ROOT.glob("*"):
+            if p.is_file():
+                raw = p.read_bytes()
+                for pat in SENSITIVE_PATTERNS:
+                    self.assertNotIn(pat, raw, f"Sensitive pattern {pat!r} in {p}")
+
         ver = _version()
         zip_path = REPO_ROOT / "release" / f"MiaUI-Unofficial-Update-Pack_v{ver}.zip"
-        import io
         with zipfile.ZipFile(zip_path, "r") as zf:
             for zn in zf.namelist():
                 raw = zf.read(zn)
@@ -194,8 +235,6 @@ class TestReleasePack(unittest.TestCase):
                         self.assertNotIn(pat, mraw, f"Sensitive pattern {pat!r} in src tarball {m.name}")
 
     def test_publish_dry_run_and_redaction(self):
-        import contextlib
-        import io
         import tools.publish_release as pr
 
         buf = io.StringIO()
@@ -220,11 +259,15 @@ class TestReleasePack(unittest.TestCase):
         self.assertNotIn("ghp_SecretToken123!", out)
 
     def test_docs_images_clean_and_linked(self):
-        import struct
-
         readme_text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertNotIn("````carousel", readme_text)
-        expected = ("webui-files.png", "webui-bios.png", "webui-scraper.png", "webui-cheats.png")
+        expected = (
+            "webui-files.png",
+            "webui-bios.png",
+            "webui-scraper.png",
+            "webui-cheats.png",
+            "webui-wifi.png",
+        )
         for fname in expected:
             img_path = REPO_ROOT / "docs" / "images" / fname
             self.assertTrue(img_path.is_file(), f"Missing screenshot: {img_path}")

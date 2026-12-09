@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Release builder for MiaUI RG35XX Unofficial Update Pack.
 
-Packages the compiled ARMv7 extensions from the sibling RG35XX repository into
-a native MiaUI v3.0.0 Updater.pak release ZIP, exports the GPL-3.0
-Corresponding Source tarball, and generates release/SHA256SUMS.txt.
+Packages the compiled ARMv7 extensions, USB OTG Wi-Fi scripts, and Linux 3.10.37
+wireless kernel modules from the sibling RG35XX repository into a native MiaUI
+v3.0.0 Updater.pak release ZIP, exports the GPL-3.0 Corresponding Source tarball,
+and generates release/SHA256SUMS.txt.
 """
 import argparse
 import datetime
@@ -14,7 +15,6 @@ import json
 import pathlib
 import stat
 import subprocess
-import sys
 import tarfile
 import tempfile
 import zipfile
@@ -22,7 +22,7 @@ import zlib
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEFAULT_SOURCE_DIR = REPO_ROOT.parent / "RG35XX"
-DETERMINISTIC_MTIME = 1765180800  # 2025-12-08 UTC
+DETERMINISTIC_MTIME = 1765267200  # 2025-12-09 UTC
 
 
 def read_version() -> str:
@@ -32,12 +32,15 @@ def read_version() -> str:
     return ver_file.read_text(encoding="utf-8").strip()
 
 
-def md5_file(path: pathlib.Path) -> str:
-    h = hashlib.md5()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
+def read_payload_bytes(item: dict) -> bytes:
+    raw = pathlib.Path(item["src"]).read_bytes()
+    if item.get("text_lf"):
+        raw = raw.replace(b"\r\n", b"\n")
+    return raw
+
+
+def md5_bytes(data: bytes) -> str:
+    return hashlib.md5(data).hexdigest()
 
 
 def collect_artifacts(source_dir: pathlib.Path) -> list[dict]:
@@ -49,6 +52,7 @@ def collect_artifacts(source_dir: pathlib.Path) -> list[dict]:
             "m": 493,  # 0o755
             "u": 1000,
             "g": 100,
+            "text_lf": False,
         },
         {
             "src": source_dir / "src" / "minui" / "build" / "rg35xx" / "minui.elf",
@@ -57,6 +61,7 @@ def collect_artifacts(source_dir: pathlib.Path) -> list[dict]:
             "m": 493,
             "u": 0,
             "g": 0,
+            "text_lf": False,
         },
         {
             "src": source_dir / "src" / "minarch" / "build" / "rg35xx" / "minarch.elf",
@@ -65,8 +70,45 @@ def collect_artifacts(source_dir: pathlib.Path) -> list[dict]:
             "m": 493,
             "u": 0,
             "g": 0,
+            "text_lf": False,
+        },
+        {
+            "src": source_dir / "skeleton" / "SYSTEM" / "usr" / "sbin" / "usbnet.sh",
+            "p": "/usr/sbin/usbnet.sh",
+            "n": "rootfs/usr/sbin/usbnet.sh",
+            "m": 493,
+            "u": 0,
+            "g": 0,
+            "text_lf": True,
+        },
+        {
+            "src": source_dir / "skeleton" / "SYSTEM" / "usr" / "sbin" / "wifinet.sh",
+            "p": "/usr/sbin/wifinet.sh",
+            "n": "rootfs/usr/sbin/wifinet.sh",
+            "m": 493,
+            "u": 0,
+            "g": 0,
+            "text_lf": True,
         },
     ]
+
+    mod_dir = source_dir / "build" / "modules" / "3.10.37"
+    ko_files = sorted(mod_dir.glob("*.ko")) if mod_dir.is_dir() else []
+    if not ko_files:
+        raise FileNotFoundError(f"Missing 3.10.37 kernel modules under {mod_dir}")
+    for ko in ko_files:
+        specs.append(
+            {
+                "src": ko,
+                "p": f"/userdata/Profile/modules/3.10.37/{ko.name}",
+                "n": f"userdata/Profile/modules/3.10.37/{ko.name}",
+                "m": 420,  # 0o644
+                "u": 1000,
+                "g": 100,
+                "text_lf": False,
+            }
+        )
+
     for item in specs:
         if not item["src"].is_file():
             raise FileNotFoundError(f"Missing build artifact: {item['src']}")
@@ -77,13 +119,13 @@ def build_plan(artifacts: list[dict], version: str, created: str | None = None) 
     created_ts = created or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     file_entries = []
     for item in artifacts:
-        src_path = pathlib.Path(item["src"])
+        raw = read_payload_bytes(item)
         file_entries.append(
             {
                 "p": item["p"],
                 "n": item["n"],
-                "s": src_path.stat().st_size,
-                "h": md5_file(src_path),
+                "s": len(raw),
+                "h": md5_bytes(raw),
                 "m": item["m"],
                 "u": item["u"],
                 "g": item["g"],
@@ -102,6 +144,8 @@ def build_plan(artifacts: list[dict], version: str, created: str | None = None) 
         "files": file_entries,
         "dirs": [
             {"p": "/userdata/Profile/bin", "m": 511, "u": 1000, "g": 100},
+            {"p": "/userdata/Profile/modules", "m": 511, "u": 1000, "g": 100},
+            {"p": "/userdata/Profile/modules/3.10.37", "m": 511, "u": 1000, "g": 100},
             {"p": "/userdata/Cheats", "m": 511, "u": 1000, "g": 100},
         ],
         "links": [
@@ -142,7 +186,7 @@ def write_update_tar_gz(out_dir: pathlib.Path, plan: dict, staged_files: list[di
             plan_bytes = (json.dumps(plan, indent=1) + "\n").encode("utf-8")
             _add_bytes_to_tar(tf, "plan.json", plan_bytes, mode=0o644, uid=0, gid=0)
             for item in staged_files:
-                raw = pathlib.Path(item["src"]).read_bytes()
+                raw = read_payload_bytes(item)
                 _add_bytes_to_tar(tf, item["n"], raw, mode=item["m"], uid=item["u"], gid=item["g"])
 
     tar_bytes = buf.getvalue()
@@ -153,7 +197,7 @@ def write_update_tar_gz(out_dir: pathlib.Path, plan: dict, staged_files: list[di
 
 
 def _write_zip_entry(zf: zipfile.ZipFile, arc_name: str, data: bytes, mode: int) -> None:
-    zi = zipfile.ZipInfo(arc_name, date_time=(2026, 12, 8, 0, 0, 0))
+    zi = zipfile.ZipInfo(arc_name, date_time=(2026, 12, 9, 0, 0, 0))
     zi.create_system = 3  # UNIX
     zi.compress_type = zipfile.ZIP_DEFLATED
     zi.external_attr = ((stat.S_IFREG | mode) & 0xFFFF) << 16
@@ -180,7 +224,7 @@ def build_pack_zip(
 def build_source_archive(rg35xx_dir: pathlib.Path, out_tar_gz: pathlib.Path, version: str) -> None:
     out_tar_gz.parent.mkdir(parents=True, exist_ok=True)
     diff_out = subprocess.check_output(
-        ["git", "-C", str(rg35xx_dir), "diff", "origin/main..HEAD", "--", "src", "tests", "tools"],
+        ["git", "-C", str(rg35xx_dir), "diff", "origin/main..HEAD", "--", "skeleton", "src", "tests", "tools"],
     )
     changed_files = subprocess.check_output(
         [
@@ -192,6 +236,7 @@ def build_source_archive(rg35xx_dir: pathlib.Path, out_tar_gz: pathlib.Path, ver
             "--diff-filter=ACMRT",
             "origin/main..HEAD",
             "--",
+            "skeleton",
             "src",
             "tests",
             "tools",
@@ -204,13 +249,16 @@ def build_source_archive(rg35xx_dir: pathlib.Path, out_tar_gz: pathlib.Path, ver
         with tarfile.open(fileobj=gz, mode="w", format=tarfile.PAX_FORMAT) as tf:
             _add_bytes_to_tar(tf, f"miaui-extensions-v{version}.patch", diff_out, mode=0o644)
             for rel in sorted(set(changed_files)):
-                if not rel or rel.endswith((".o", ".elf", "miaui-web-manager")) or "/build/" in f"/{rel}":
+                if not rel or rel.endswith((".o", ".elf", ".ko", "miaui-web-manager")) or "/build/" in f"/{rel}":
                     continue
                 src_file = rg35xx_dir / rel
                 if not src_file.is_file():
                     continue
+                raw = src_file.read_bytes()
+                if rel.endswith((".sh", ".py")):
+                    raw = raw.replace(b"\r\n", b"\n")
                 mode = 0o755 if rel.endswith((".sh", ".ps1", ".py")) else 0o644
-                _add_bytes_to_tar(tf, rel, src_file.read_bytes(), mode=mode)
+                _add_bytes_to_tar(tf, rel, raw, mode=mode)
 
     out_tar_gz.write_bytes(buf.getvalue())
 
@@ -233,6 +281,10 @@ def main(argv: list[str] | None = None) -> int:
     ver = read_version()
     src_dir = args.source_dir.resolve()
     release_dir = REPO_ROOT / "release"
+    release_dir.mkdir(parents=True, exist_ok=True)
+    for stale in list(release_dir.glob("*.zip")) + list(release_dir.glob("*.tar.gz")):
+        stale.unlink()
+
     launch_sh = REPO_ROOT / "updater" / "launch.sh"
     local_updater = REPO_ROOT / "updater" / "local_updater.py"
 

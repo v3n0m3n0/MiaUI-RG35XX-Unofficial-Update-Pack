@@ -17,5 +17,5 @@ Additional upstream & third-party projects incorporated or integrated:
 - RetroAchievements / rcheevos (https://github.com/RetroAchievements/rcheevos) - MIT License
 - Libretro Database, Thumbnails & Common Headers (https://github.com/libretro)
 
-Corresponding Source for all modified C and Go components delivered by
-this release is provided in MiaUI-RG35XX-Extensions-src_v1.0.0.tar.gz.
+Corresponding Source for all modified C, Go, and shell components delivered by
+each release is provided in the accompanying MiaUI-RG35XX-Extensions-src_v<version>.tar.gz archive.
