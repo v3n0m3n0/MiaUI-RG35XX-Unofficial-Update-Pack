@@ -14,28 +14,24 @@ When a selected ROM (or collapsed multi-disc `.m3u` folder) has a `.media/<rom-s
 | **`A`** | Launch the selected game directly (`PLAY`) |
 | **`B`** | Close the modal (`BACK`) |
 
-### Quick Menu — `Network -> Wi-Fi` (USB OTG Wi-Fi)
-Plug a supported USB Wi-Fi dongle (e.g., RTL8188EU / RTL8188EUS `0bda:8179` / RTL8188ETV or RTL8723BU) or USB-Ethernet adapter into a USB-C OTG adapter, then open **Quick Menu -> Network**:
+### Quick Menu — `Settings -> System` (`ZRAM 64 MB LZ4`)
+- **Opt-In by Default (`Off`):** ZRAM stays off after clean updates so default memory behavior is unchanged.
+- **Toggle Live & Persistent:** Open **Settings -> System** and toggle **`ZRAM (64 MB LZ4)`** (`On` creates `/userdata/Profile/zram_enable` and activates `64M` LZ4 swap with priority `100` immediately; `Off` removes the flag and disables `/dev/zram0` cleanly).
+- Live status line displays current state (`ZRAM: Active (64 MB, LZ4)`, `ZRAM: Off`, or `ZRAM: Active (off on next reboot)` if RAM is too tight for live `swapoff`).
 
-| Feature | Behavior |
-|---|---|
-| **Activation (`Wi-Fi`)** | Switches USB controller to Host mode (`usbnet.sh wifi`), loads kernel `3.10.37` modules (`wifinet.sh`), and brings up `wlan0` (or wired `eth0`/`usb0`). |
-| **SSID Scanner & OSK (`wifi_ui`)** | Scans nearby networks (`/tmp/wifi_scan.txt`), lets you select saved or scanned SSIDs, and type WPA/WPA2 passphrases directly with the controller. |
-| **Saved Credentials** | Stored atomically (`0600`) in `/userdata/Profile/wifi.conf`; all transient `wpa_supplicant` / scan / `udhcpc` files remain in `/tmp` (`tmpfs`) to protect the SD card. |
-| **LAN Services & Time** | Starts `miaui-web-manager` (port `80`), `dropbear` SSH/SFTP (port `22`), and runs background NTP / HTTP `Date` clock sync. |
+### Quick Menu — `Network -> Wi-Fi` & `USB Host (OTG)`
+- **`USB Host (OTG)`:** Switches USB-C to Host mode (`usbnet.sh host`), rescans connected external controllers (`PLAT_rescanExtPads()`), and shows detected USB gamepads/audio devices (supports Xbox One GIP, Xbox 360 wireless `0x2c0..0x2c3`, 8BitDo, Sony, Logitech, and `snd-usb-audio` via `/sbin/hotplug`).
+- **`Wi-Fi`:** Plug a supported USB Wi-Fi dongle (e.g., RTL8188EU / RTL8188EUS `0bda:8179` / RTL8188ETV or RTL8723BU) or USB-Ethernet adapter into a USB-C OTG adapter, then open **Quick Menu -> Network -> Wi-Fi**:
+  - Native SSID scanner (`/tmp/wifi_scan.txt`) + on-screen controller keyboard (`OSK`).
+  - Saved credentials stored atomically (`0600`) in `/userdata/Profile/wifi.conf`; all transient `wpa_supplicant` / scan / `udhcpc` files stay in `/tmp` (`tmpfs`).
+  - Starts `miaui-web-manager` (port `80`), `dropbear` SSH/SFTP (port `22`), and runs background NTP / HTTP `Date` clock sync.
 
-### In-Game Pause Menu — `Cheats` (`minarch.elf`)
-Open the Pause Menu during gameplay and choose **`Cheats`** (hidden automatically when Kids Mode is active):
-
-| Control | Action |
-|---|---|
-| **`LEFT` / `RIGHT` on Row `0`** | Switch active `.cht` variant file (persisted via `/userdata/Cheats/<TAG>/<stem>.cht.sel`) |
-| **`A` on cheat row** | Toggle cheat ON/OFF (applied immediately on resume; written atomically on menu exit) |
-| **`L1` / `R1`** | Page through large cheat files (supports up to `4,096` cheats per file) |
-| **`X`** | Disable all active cheats in the current `.cht` file |
-
-> [!NOTE]
-> **RetroAchievements Hardcore Mode:** Enabling cheats while Hardcore Mode is active prompts a confirmation dialog. Confirming temporarily unloads `rcheevos` for the active session while keeping your saved configuration flags intact.
+### In-Game Pause Menu — `Cheats`, `Debug HUD` & `Extreme OC` (`minarch.elf`)
+- **Cheats (`Menu -> Cheats`):** Hidden automatically in Kids Mode. `LEFT`/`RIGHT` on Row `0` switches `.cht` variants (`.cht.sel`), `A` toggles codes (`handler=0` Libretro core + `handler=1` per-frame RAM up to `4,096` entries), `L1`/`R1` pages, `X` disables all, with RetroAchievements Hardcore confirmation prompt.
+- **Extended `Debug HUD` (`Frontend -> Debug HUD`):** Updates once per second (`1 Hz`) on the top and bottom single-line overlays:
+  - Top bar: `SRCxSRC (DSTxDST) SCALER  R:<used>/<total>M  Z:<orig>M` (or `Z:OFF`)
+  - Bottom bar: `FPS/CPU_FPS USE%  <MHz>MHz <temp>C <V>V [THR]` (temp >= 75°C and throttling `THR` highlighted red)
+- **`Extreme OC (1608 MHz)` (`Frontend -> CPU Speed -> Extreme`):** Requires confirming two sequential `A/B` instability prompts. Active only for the current session (`Config_write` and game startup clamp saved config back to `1524 MHz` `Overclock`).
 
 ---
 
@@ -55,9 +51,7 @@ Connect your RG35XX via USB Network (`http://192.168.137.100/` by default) or co
 
 ## Troubleshooting & Reverting to Stock
 
-- **Install stopped with a space warning on `/`?**  
-  MiaUI's `local_updater.py` requires free margin on `/` before copying `/opt/minui/bin/{minui.elf,minarch.elf}` and `/usr/sbin/{usbnet.sh,wifinet.sh}`. Ensure `/` has not been filled with custom rootfs packages (`miaui-web-manager` and the `3.5 MB` kernel `.ko` modules are placed on `/userdata` to minimize rootfs usage).
-- **Web Manager didn't start after reboot?**  
-  Verify `/usr/sbin/miaui-web-manager` points to `/userdata/Profile/bin/miaui-web-manager` (`ls -la /usr/sbin/miaui-web-manager`).
+- **Install stopped with a space warning on `/` or `boot`?**  
+  MiaUI's `local_updater.py` verifies free headroom before touching any partition. `miaui-web-manager` (`6.8 MB`) and the Wi-Fi `.ko` modules (`3.5 MB`) stay on `/userdata` so rootfs `/` only holds ELFs, scripts, and the `478 KB` USB HID/Audio modules.
 - **How to revert cleanly to stock MiaUI v3.0.0?**  
-  Download the official `MiaUI-Update_v2.x.x-v3.0.0.zip` from [`miaui-cfw/MiaUI-GPU-RG35XX`](https://github.com/miaui-cfw/MiaUI-GPU-RG35XX/releases/tag/miaui-v3.0.0), copy `Updater.pak` to `Tools/`, and run it on-device to restore stock binaries without losing saves, ROMs, BIOS, or ports.
+  Download the official `MiaUI-Update_v2.x.x-v3.0.0.zip` from [`miaui-cfw/MiaUI-GPU-RG35XX`](https://github.com/miaui-cfw/MiaUI-GPU-RG35XX/releases/tag/miaui-v3.0.0), copy `Updater.pak` to `Tools/`, and run it on-device to restore stock `boot:/uImage` and rootfs binaries without losing saves, ROMs, BIOS, or ports.

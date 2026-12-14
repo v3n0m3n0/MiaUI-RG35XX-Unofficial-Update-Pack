@@ -1,12 +1,12 @@
 # MiaUI RG35XX Unofficial Update Pack
 
-[![Version: v1.1.0](https://img.shields.io/badge/Release-v1.1.0-blue.svg)](https://github.com/v3n0m3n0/MiaUI-RG35XX-Unofficial-Update-Pack/releases/tag/v1.1.0)
+[![Version: v2.0.0](https://img.shields.io/badge/Release-v2.0.0-blue.svg)](https://github.com/v3n0m3n0/MiaUI-RG35XX-Unofficial-Update-Pack/releases/tag/v2.0.0)
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-green.svg)](LICENSE)
 [![Target: MiaUI v3.0.0](https://img.shields.io/badge/Target-MiaUI%20v3.0.0-orange.svg)](https://github.com/miaui-cfw/MiaUI-GPU-RG35XX/releases/tag/miaui-v3.0.0)
 [![Device: Anbernic RG35XX](https://img.shields.io/badge/Device-Anbernic%20RG35XX%20(OG)-black.svg)](https://github.com/miaui-cfw/MiaUI-GPU-RG35XX)
 [![Installer: Native Updater.pak](https://img.shields.io/badge/Installer-MiaUI%20Updater.pak-purple.svg)](updater/local_updater.py)
 
-An **Unofficial Community Update Pack** for [**MiaUI v3.0.0**](https://github.com/miaui-cfw/MiaUI-GPU-RG35XX/releases/tag/miaui-v3.0.0) on the **Anbernic RG35XX (OG)**, adding **USB OTG Wi-Fi networking** (on-device scanner + OSK, NTP sync, kernel `3.10.37` modules, WebUI Wi-Fi manager), a full **Scraper Studio**, **Cheats Hub**, **in-menu `Y INFO` Game Details Overlay**, and a **Two-Layer RetroArch/RAM Cheats Engine** — packaged using MiaUI's own unmodified [`Updater.pak`](updater/local_updater.py) installer so your ROMs, saves, BIOS files, and ports remain completely untouched.
+An **Unofficial Community Update Pack** for [**MiaUI v3.0.0**](https://github.com/miaui-cfw/MiaUI-GPU-RG35XX/releases/tag/miaui-v3.0.0) on the **Anbernic RG35XX (OG)**, delivering a **hardened Linux `3.10.37` (`HZ=100`) kernel** (`exFAT` SD2, `100 Hz` gamepad polling, Xbox One / XInput `xpad` + USB Audio hotplug, opt-in `64 MB LZ4` ZRAM), **USB OTG Wi-Fi networking**, **1-Hz Extended Debug HUD**, **Extreme OC (`1608 MHz`) safety confirmation**, a full **Web Manager** (`Files`, `BIOS`, `Scraper Studio`, `Cheats Hub`, `Wi-Fi`), **`Y INFO` Game Details Overlay**, and a **Two-Layer Cheats Engine** — packaged using MiaUI's own unmodified [`Updater.pak`](updater/local_updater.py) installer so your ROMs, saves, BIOS files, and ports remain completely untouched.
 
 > [!NOTE]
 > **Unofficial Community Add-on:** This repository is maintained independently by [@v3n0m3n0](https://github.com/v3n0m3n0) and is **not** affiliated with the upstream [`miaui-cfw/MiaUI-GPU-RG35XX`](https://github.com/miaui-cfw/MiaUI-GPU-RG35XX) release.
@@ -17,56 +17,55 @@ An **Unofficial Community Update Pack** for [**MiaUI v3.0.0**](https://github.co
 
 ```mermaid
 flowchart TB
-    subgraph UpdatePackage["MiaUI-Unofficial-Update-Pack_v1.1.0.zip"]
+    subgraph UpdatePackage["MiaUI-Unofficial-Update-Pack_v2.0.0.zip"]
         SH["Updater.pak/launch.sh"]
         PY["Updater.pak/local_updater.py (Official MiaUI v3.0.0)"]
-        TAR["Updater.pak/update_<crc32>.tar.gz (plan.json: miaui-update-plan/1)"]
+        TAR["Updater.pak/update_<crc32>.tar.gz (plan.json: boot=true, rootfs=true)"]
         SH --> PY --> TAR
     end
 
     subgraph TargetRG35XX["Anbernic RG35XX (MiaUI v3.0.0)"]
-        MINUI["/opt/minui/bin/minui.elf (Y INFO + Quick Menu Wi-Fi UI)"]
-        MINARCH["/opt/minui/bin/minarch.elf (Two-Layer Cheats Engine)"]
+        BOOT["boot:/uImage (HZ=100, exFAT, 100Hz Pad, xpad, ZRAM)"]
+        MINUI["/opt/minui/bin/{minui.elf, minarch.elf, overclock.elf}"]
+        SYS["/sbin/hotplug, /etc/init.d/{S03performance,D01swap,S50overclock}, /etc/sysctl.d/90-zram.conf"]
         NET["/usr/sbin/{usbnet.sh, wifinet.sh}"]
+        USBMODS["/lib/modules/3.10.37/usb/*.ko + modules.{dep,alias}"]
         WEBBIN["/userdata/Profile/bin/miaui-web-manager (Go + Embedded SPA)"]
         WEBLINK["/usr/sbin/miaui-web-manager (Symlink)"]
-        KMODS["/userdata/Profile/modules/3.10.37/*.ko (Wi-Fi Drivers)"]
+        WIFIMODS["/userdata/Profile/modules/3.10.37/*.ko (5 Wi-Fi Drivers)"]
         CHEATS["/userdata/Cheats (Created if missing)"]
 
-        TAR -->|"Updates rootfs ELFs & scripts"| MINUI
-        TAR -->|"Updates rootfs ELFs & scripts"| MINARCH
-        TAR -->|"Updates rootfs ELFs & scripts"| NET
+        TAR -->|"Updates p1 boot kernel"| BOOT
+        TAR -->|"Updates rootfs ELFs"| MINUI
+        TAR -->|"Updates init, sysctl & hotplug"| SYS
+        TAR -->|"Updates USB/Wi-Fi scripts"| NET
+        TAR -->|"Installs 15 USB OTG .ko modules"| USBMODS
         TAR -->|"Installs Go binary on /userdata"| WEBBIN
-        TAR -->|"Installs 3.10.37 .ko modules on /userdata"| KMODS
+        TAR -->|"Installs 5 Wi-Fi .ko modules on /userdata"| WIFIMODS
         TAR -->|"Links /usr/sbin -> /userdata/Profile/bin"| WEBLINK
         WEBLINK -.-> WEBBIN
     end
 ```
 
 ### Rootfs-Safe Placement Contract
-MiaUI's official `local_updater.py` checks free space strictly before writing and treats the active `miaui-web-manager` daemon on `/` as busy (`old = 0`). Placing the `6.8 MB` static Go binary at `/userdata/Profile/bin/miaui-web-manager` (with a symlink from `/usr/sbin/miaui-web-manager`) and storing the `3.5 MB` Linux `3.10.37` wireless kernel modules under `/userdata/Profile/modules/3.10.37/` keeps `/` temporary headroom minimal while keeping all ROMs, saves, BIOS files, and installed ports intact.
+MiaUI's official `local_updater.py` checks free space strictly across `boot`, `/`, and `/userdata` before writing and treats the active `miaui-web-manager` daemon on `/` as busy (`old = 0`). Placing the `6.8 MB` static Go binary at `/userdata/Profile/bin/miaui-web-manager` (with a symlink from `/usr/sbin/miaui-web-manager`) and the `3.5 MB` Wi-Fi `.ko` modules under `/userdata/Profile/modules/3.10.37/` keeps `/` headroom comfortable while placing the `478 KB` USB OTG HID/Audio modules and `modules.{dep,alias}` in `/lib/modules/3.10.37/` for `/sbin/hotplug` (`modprobe`).
 
 ---
 
 ## Key Improvements Over Stock MiaUI v3.0.0
 
-- **USB OTG Wi-Fi & USB-Ethernet Connectivity (`Quick Menu -> Network -> Wi-Fi`, `usbnet.sh`, `wifinet.sh`):**
-  - Connect a compatible USB Wi-Fi dongle via an OTG adapter and activate Wi-Fi manually from `Quick Menu -> Network -> Wi-Fi` (zero background polling or battery drain when offline).
-  - Native SSID scanner, on-screen controller keyboard (`OSK`), shared `/userdata/Profile/wifi.conf` (`0600`), automatic `udhcpc` lease, background NTP / HTTP Date clock sync, SSH/SFTP (`dropbear`), and full Web Manager access over Wi-Fi.
-  - Bundled Linux `3.10.37` modules (`cfg80211.ko`, `mac80211.ko`, `rfkill.ko`, `wlan_8188etv.ko` for Realtek RTL8188EU/EUS/ETV e.g. TP-Link TL-WN725N, and `wlan_8723bu.ko`), plus kernel built-in USB-Ethernet (`RTL8152`, `ASIX`, `AX88179`, `CDC_ETHER`).
-- **Rewritten `miaui-web-manager` (`Go` Static ARMv7 + Embedded Gzipped SPA on Port `80`):**
-  - **Files & 48-System BIOS Manager:** Confined path handling (`SafeJoin`), atomic streaming uploads (`.part` + `Sync` + `Rename`), `Fix Permissions`, and streaming MD5 verification across all 48 MiaUI systems.
-  - **Box Art & Descriptions Studio (`#scraper`):** Browser port of `Mini Scrapper.pak` (`git/trees` GitHub Libretro lookup — zero calls to offline `thumbnails.libretro.com`, synced `scraper_config.json`), plus `Mix Composite`, `640×480` folder `bg.png`, local image upload, ArcadeDB fallback, English Wikipedia `.txt` overviews, and **Batch Auto-Scrape Missing**.
-  - **Cheats Hub (`#cheats`):** Full MiaUI-to-`libretro-database/cht` system mapping, **1-Click Fetch** (with multi-variant picker), **Batch Auto-Fetch Missing**, bulk `.cht` / `.zip` upload, Core (`handler=0`) & RAM (`handler=1`) cheat editor, and `.cht.sel` active-variant synchronization.
-  - **Wi-Fi Networks (`#wifi`):** Pre-configure WPA/WPA2 or Open SSIDs over USB before plugging in your Wi-Fi dongle (`/userdata/Profile/wifi.conf` without exposing plaintext PSKs in `GET /api/wifi/networks`), plus live interface/IP status (`GET /api/wifi/status`).
-- **Native `minui.elf` Enhancement (`Y INFO` Game Details Overlay):**
-  - Preserves the clean, distraction-free MiaUI game list unchanged while adding a `Y INFO` pill when `.media/<stem>.txt` exists (for both standard ROMs and collapsed `.m3u` multi-disc folders).
-  - Opens a scrollable GPU modal with dimmed backdrop, rounded boxart, UTF-8 word-wrapped game summary (`UP`/`DOWN`/`L1`/`R1`), `B BACK`, and `A PLAY`.
-- **Native `minarch.elf` Enhancement (Two-Layer Cheats Engine & Pause Menu):**
-  - Lossless `.cht` parser/serializer supporting up to `4,096` cheats with verbatim tail preservation and atomic `fsync` + `rename` flush on menu exit.
-  - **Layer 1 (`handler=0`):** Native Libretro core cheats (`retro_cheat_reset` / `retro_cheat_set`).
-  - **Layer 2 (`handler=1`):** Per-frame `RETRO_MEMORY_SYSTEM_RAM` engine supporting 1/2/4/8/16/32-bit widths, endianness, `repeat_*`, `RUN_NEXT_IF_*` conditionals, and one-shot `Inc`/`Dec`.
-  - In-game Pause Menu **`Cheats`** screen with Row `0` `.cht` variant switcher (`.cht.sel`), `L1`/`R1` paging, `X` Disable All, and RetroAchievements Hardcore confirmation prompt.
+- **Production Linux `3.10.37` (`HZ=100`) Kernel, Hotplug & ZRAM (`boot:/uImage`):**
+  - **Input & Storage:** `100 Hz` (`10 ms`) gamepad polling, native `CONFIG_EXFAT_FS=y` for exFAT SD2 cards (`mmcblk1` `read_ahead_kb=512`), quiet USB charger logging (`dmesg`), and Dirty COW / ZRAM TOCTOU fixes (`0031`–`0037`).
+  - **USB OTG Controllers & Audio (`hotplug` + `USB Host (OTG)`):** Backported **Xbox One GIP (`xpad`)**, wireless Xbox 360 (`0x2c0..0x2c3`), 8BitDo, PowerA, GameSir, ShanWan, Razer, PDP, Hori, Logitech, and Sony HID drivers plus `snd-usb-audio` (`15` `.ko` modules under `/lib/modules/3.10.37/usb/`), paired with `Quick Menu -> Network -> USB Host (OTG)` (`PLAT_rescanExtPads()`).
+  - **Opt-In ZRAM (`64 MB LZ4`):** Disabled by default (`Off`), toggleable live and across reboots from **`Settings -> System -> ZRAM (64 MB LZ4)`** (`/userdata/Profile/zram_enable`), with `D01swap` protection on `[SWAP]` game exits and LMK/sysctl VM tuning (`90-zram.conf`, `S03performance`).
+- **USB OTG Wi-Fi & USB-Ethernet (`Quick Menu -> Network -> Wi-Fi`, `usbnet.sh`, `wifinet.sh`):**
+  - Manual activation with zero idle battery drain, native SSID scanner, controller `OSK`, shared `/userdata/Profile/wifi.conf` (`0600`), automatic `udhcpc` + NTP / HTTP `Date` clock sync, SSH/SFTP (`dropbear`), and bundled `3.10.37` Wi-Fi modules (`RTL8188EU/EUS/ETV`, `RTL8723BU`) + USB-Ethernet.
+- **MinUI (`minui.elf`) & MinArch (`minarch.elf`) Enhancements:**
+  - **1-Hz Extended `Debug HUD`:** Single-line top/bottom telemetry (`SRCxSRC (DSTxDST) SCALER  R:used/totalM  Z:origM/OFF` and `FPS/CPU_FPS USE%  MHz tempC dcdc1V [THR]`) refreshed once per second with zero per-frame TTF cache churn.
+  - **`Extreme OC` (`1608 MHz`) Safety Gate:** Double `A/B` confirmation prompt before enabling `Extreme` (`1608 MHz`) in `Frontend -> CPU Speed` (session-only; `Config_write` and game load clamp back to `1524 MHz`), backed by `overclock.elf` and `S50overclock`.
+  - **`Y INFO` Game Details Modal (`minui.elf`) & Two-Layer Cheats Engine (`minarch.elf`):** Scrollable boxart + UTF-8 overview modal for ROMs & `.m3u` folders, plus Libretro (`handler=0`) & RAM (`handler=1`) cheat engine up to `4,096` entries with `.cht.sel` variant switching and RetroAchievements Hardcore confirmation.
+- **Open-Source `miaui-web-manager` (`Go` Static ARMv7 + Embedded SPA on Port `80`):**
+  - **Files**, **48-System BIOS Manager**, **Box Art & Descriptions Studio (`#scraper`)**, **Cheats Hub (`#cheats`)**, and **USB Wi-Fi Networks (`#wifi`)**.
 
 ---
 
@@ -86,15 +85,15 @@ MiaUI's official `local_updater.py` checks free space strictly before writing an
 
 ---
 
-## Installation (`v1.1.0` for MiaUI `3.0.0`)
+## Installation (`v2.0.0` for MiaUI `3.0.0`)
 
 Prebuilt update packages and SHA-256 checksums live in [`release/`](release/) (see [`release/README.md`](release/README.md) and [`release/SHA256SUMS.txt`](release/SHA256SUMS.txt)).
 
 ### Standard MiaUI Updater Flow (Recommended)
-1. Download `MiaUI-Unofficial-Update-Pack_v1.1.0.zip` from the [**v1.1.0 Release**](https://github.com/v3n0m3n0/MiaUI-RG35XX-Unofficial-Update-Pack/releases/tag/v1.1.0).
+1. Download `MiaUI-Unofficial-Update-Pack_v2.0.0.zip` from the [**v2.0.0 Release**](https://github.com/v3n0m3n0/MiaUI-RG35XX-Unofficial-Update-Pack/releases/tag/v2.0.0).
 2. **Unzip it** on your PC and **copy the `Updater.pak` folder into the `Tools` folder** on your RG35XX SD card (either via USB Web Manager `Files` tab or directly onto `/userdata/Tools/Updater.pak` on `ext4`).
 3. On the console, **press `MENU`, open `Tools` (the wrench icon), and launch `Updater`**.
-4. Confirm the update prompt — MiaUI's native installer checks CRC32, MD5 checksums, battery level, and partition space before writing, then reboots cleanly and removes `Updater.pak`.
+4. Confirm the update prompt — MiaUI's native installer verifies CRC32, MD5 checksums, battery level, and partition space (`boot`, `/`, `/userdata`) before writing, updates `boot:/uImage` and system files cleanly, reboots, and removes `Updater.pak`.
 5. **Your saves, ROMs and BIOS files are never touched, and no installed port is ever deleted.**
 
 *(Need to revert to stock? Run the official `Updater.pak` from [`miaui-cfw/MiaUI-GPU-RG35XX` v3.0.0](https://github.com/miaui-cfw/MiaUI-GPU-RG35XX/releases/tag/miaui-v3.0.0); see [`docs/guide.md`](docs/guide.md).)*
@@ -103,7 +102,7 @@ Prebuilt update packages and SHA-256 checksums live in [`release/`](release/) (s
 
 ## Building & Verifying Releases from Source
 
-Corresponding Source for all modified Go, C, and shell components is attached to every release (`MiaUI-RG35XX-Extensions-src_v1.1.0.tar.gz`) under **GPL-3.0**.
+Corresponding Source for all modified Go, C, kernel patch, and shell components is attached to every release (`MiaUI-RG35XX-Extensions-src_v2.0.0.tar.gz`) under **GPL-3.0**.
 
 ```powershell
 git clone https://github.com/v3n0m3n0/MiaUI-RG35XX-Unofficial-Update-Pack.git
@@ -112,7 +111,7 @@ cd MiaUI-RG35XX-Unofficial-Update-Pack
 # Repackage update_<crc32>.tar.gz, Updater.pak zip, and SHA256SUMS.txt (requires ../RG35XX built artifacts)
 py tools/build_release.py
 
-# Run integrity, permissions, privacy/anonymization, and checksum verification tests
+# Run integrity, vermagic, permissions, privacy/anonymization, and checksum verification tests
 py -m unittest tests/test_release_pack.py -v
 ```
 
@@ -121,7 +120,7 @@ py -m unittest tests/test_release_pack.py -v
 ## Documentation Links
 
 - [**User & Controls Guide (`docs/guide.md`)**](docs/guide.md)
-- [**Release Notes (`RELEASE_NOTES.md`)**](RELEASE_NOTES.md) & [**`v1.1.0` Details**](docs/releases/v1.1.0.md) ([`v1.0.0` Archive](docs/releases/v1.0.0.md))
+- [**Release Notes (`RELEASE_NOTES.md`)**](RELEASE_NOTES.md) & [**`v2.0.0` Details**](docs/releases/v2.0.0.md) ([`v1.1.0`](docs/releases/v1.1.0.md), [`v1.0.0`](docs/releases/v1.0.0.md))
 - [**Release Policy (`RELEASE.md`)**](RELEASE.md)
 - [**Developer & AI Architecture Guide (`AGENTS.md`)**](AGENTS.md)
 

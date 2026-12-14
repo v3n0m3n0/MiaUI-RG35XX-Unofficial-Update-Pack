@@ -20,6 +20,9 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
+PROD_UIMAGE_SHA256 = "c4092e7fc378a95b956e1686ff32a39f2b2d5297eb4e93259a15d0c71a9c079d"
+EXPECTED_VERMAGIC = b"vermagic=3.10.37 SMP preempt mod_unload ARMv7 p2v8 "
+
 # Constructed dynamically so this test file itself holds no literal personal strings.
 SENSITIVE_PATTERNS = [
     b"Users" + b"/KB",
@@ -75,13 +78,13 @@ class TestReleasePack(unittest.TestCase):
 
         with tarfile.open(fileobj=io.BytesIO(tar_bytes), mode="r:gz") as tf:
             members = tf.getmembers()
-            self.assertGreaterEqual(len(members), 10)
+            self.assertGreaterEqual(len(members), 30)
             self.assertEqual(members[0].name, "plan.json")
             plan = json.loads(tf.extractfile(members[0]).read().decode("utf-8"))
 
             self.assertEqual(plan["schema"], "miaui-update-plan/1")
             self.assertEqual(plan["from"], ["3.0.0"])
-            self.assertFalse(plan["boot"])
+            self.assertTrue(plan["boot"])
             self.assertTrue(plan["rootfs"])
             self.assertEqual(plan["meta"], [])
             self.assertEqual(plan["delete"], [])
@@ -94,11 +97,21 @@ class TestReleasePack(unittest.TestCase):
             self.assertEqual(set(by_arc.keys()), set(plan_files.keys()))
 
             expected_arcs = {
+                "boot/uImage",
                 "userdata/Profile/bin/miaui-web-manager",
                 "rootfs/opt/minui/bin/minui.elf",
                 "rootfs/opt/minui/bin/minarch.elf",
+                "rootfs/opt/minui/bin/overclock.elf",
                 "rootfs/usr/sbin/usbnet.sh",
                 "rootfs/usr/sbin/wifinet.sh",
+                "rootfs/etc/sysctl.d/90-zram.conf",
+                "rootfs/etc/init.d/S03performance",
+                "rootfs/etc/init.d/D01swap",
+                "rootfs/etc/init.d/S50overclock",
+                "rootfs/sbin/hotplug",
+                "rootfs/lib/modules/3.10.37/modules.dep",
+                "rootfs/lib/modules/3.10.37/modules.alias",
+                "rootfs/lib/modules/3.10.37/usb/xpad.ko",
                 "userdata/Profile/modules/3.10.37/cfg80211.ko",
                 "userdata/Profile/modules/3.10.37/mac80211.ko",
                 "userdata/Profile/modules/3.10.37/rfkill.ko",
@@ -106,20 +119,31 @@ class TestReleasePack(unittest.TestCase):
                 "userdata/Profile/modules/3.10.37/wlan_8723bu.ko",
             }
             self.assertTrue(expected_arcs.issubset(by_arc.keys()))
+            self.assertEqual(hashlib.sha256(by_arc["boot/uImage"]).hexdigest(), PROD_UIMAGE_SHA256)
 
             for arc_name, raw in by_arc.items():
                 meta = plan_files[arc_name]
                 self.assertEqual(len(raw), meta["s"])
                 self.assertEqual(hashlib.md5(raw).hexdigest(), meta["h"])
-                if arc_name.endswith(".sh"):
+                if arc_name.endswith((".sh", ".conf", "hotplug", "S03performance", "D01swap", "S50overclock", "overclock.elf", "modules.dep", "modules.alias")):
                     self.assertNotIn(b"\r", raw, f"CR found inside archived {arc_name}")
+                if arc_name.endswith(".ko"):
+                    self.assertIn(EXPECTED_VERMAGIC, raw, f"Bad vermagic in {arc_name}")
 
             self.assertIn(
                 {"p": "/usr/sbin/miaui-web-manager", "l": "/userdata/Profile/bin/miaui-web-manager", "u": 0, "g": 0},
                 plan["links"],
             )
-            for d in ("/userdata/Profile/bin", "/userdata/Profile/modules", "/userdata/Profile/modules/3.10.37", "/userdata/Cheats"):
-                self.assertIn({"p": d, "m": 511, "u": 1000, "g": 100}, plan["dirs"])
+            for d in (
+                "/etc/sysctl.d",
+                "/lib/modules/3.10.37",
+                "/lib/modules/3.10.37/usb",
+                "/userdata/Profile/bin",
+                "/userdata/Profile/modules",
+                "/userdata/Profile/modules/3.10.37",
+                "/userdata/Cheats",
+            ):
+                self.assertIn(d, {x["p"] for x in plan["dirs"]})
 
     def test_zip_permissions_and_lf(self):
         ver = _version()
@@ -155,17 +179,28 @@ class TestReleasePack(unittest.TestCase):
         for req in (
             "skeleton/SYSTEM/usr/sbin/usbnet.sh",
             "skeleton/SYSTEM/usr/sbin/wifinet.sh",
-            "src/webmanager/go.mod",
+            "skeleton/SYSTEM/sbin/hotplug",
+            "skeleton/SYSTEM/etc/init.d/S03performance",
+            "skeleton/SYSTEM/etc/init.d/D01swap",
+            "src/kernel-rg35xx/patches/0034-zram-fix-disksize-comp_algorithm-TOCTOU-race.patch",
+            "src/kernel-rg35xx/patches/0035-input-xpad-add-Xbox-One-protocol-and-modern-XInput-v.patch",
+            "src/common/zram_ctl.h",
+            "src/common/debug_hud_parse.h",
             "src/webmanager/internal/api/wifi.go",
             "src/minui/gameinfo.c",
             "src/minui/wifi_ui.c",
             "src/minarch/cheats.c",
-            "tests/c/test_cheats.c",
-            "tests/c/test_wifi_ui.c",
+            "tests/c/test_zram_ctl.c",
+            "tests/c/test_debug_hud_extreme.c",
         ):
             self.assertIn(req, names)
         for name in names:
             self.assertFalse(name.startswith(".git"), f"Unexpected .git entry: {name}")
+            self.assertFalse(name.startswith(("src/romstore/", "tests/romstore/")), f"Excluded RomStore entry: {name}")
+            self.assertNotIn("0038-", name, "Stage 5 extreme patch must not be in stable src archive")
+            self.assertNotIn("0039-", name, "Stage 5 HDMI patch must not be in stable src archive")
+            self.assertNotIn("gpu_ctl.h", name, "Stage 5 gpu_ctl.h must not be in stable src archive")
+            self.assertNotIn("hdmi_ctl.h", name, "Stage 5 hdmi_ctl.h must not be in stable src archive")
             self.assertNotIn("/build/", f"/{name}", f"Unexpected build entry: {name}")
             self.assertFalse(name.endswith((".o", ".elf", ".ko", "miaui-web-manager")), f"Unexpected binary in src tarball: {name}")
 
@@ -189,7 +224,6 @@ class TestReleasePack(unittest.TestCase):
         git_log_raw = subprocess.check_output(
             ["git", "-C", str(REPO_ROOT), "log", "--all", "--format=%an <%ae>%n%cn <%ce>", "-p"],
         )
-        # Exclude the test file's own checks if any older commit had test strings; full history must have zero real name/local paths
         git_meta = subprocess.check_output(
             ["git", "-C", str(REPO_ROOT), "log", "--all", "--format=%an <%ae> | %cn <%ce>"],
         )

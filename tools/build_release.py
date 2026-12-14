@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Release builder for MiaUI RG35XX Unofficial Update Pack.
 
-Packages the compiled ARMv7 extensions, USB OTG Wi-Fi scripts, and Linux 3.10.37
-wireless kernel modules from the sibling RG35XX repository into a native MiaUI
-v3.0.0 Updater.pak release ZIP, exports the GPL-3.0 Corresponding Source tarball,
+Packages the verified stable ARMv7 extensions, production HZ=100 kernel
+(boot:/uImage), ZRAM/hotplug/overclock system scripts, and Linux 3.10.37
+kernel modules from the sibling RG35XX repository into a native MiaUI v3.0.0
+Updater.pak release ZIP, exports the GPL-3.0 Corresponding Source tarball,
 and generates release/SHA256SUMS.txt.
 """
 import argparse
@@ -22,7 +23,9 @@ import zlib
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEFAULT_SOURCE_DIR = REPO_ROOT.parent / "RG35XX"
-DETERMINISTIC_MTIME = 1765267200  # 2025-12-09 UTC
+DETERMINISTIC_MTIME = 1765718400  # 2025-12-14 UTC
+PROD_UIMAGE_SHA256 = "c4092e7fc378a95b956e1686ff32a39f2b2d5297eb4e93259a15d0c71a9c079d"
+EXPECTED_VERMAGIC = b"vermagic=3.10.37 SMP preempt mod_unload ARMv7 p2v8 "
 
 
 def read_version() -> str:
@@ -43,8 +46,33 @@ def md5_bytes(data: bytes) -> str:
     return hashlib.md5(data).hexdigest()
 
 
+def _verify_vermagic(ko_path: pathlib.Path) -> None:
+    raw = ko_path.read_bytes()
+    if EXPECTED_VERMAGIC not in raw:
+        raise ValueError(f"Module {ko_path.name} does not match expected kernel vermagic")
+
+
 def collect_artifacts(source_dir: pathlib.Path) -> list[dict]:
+    uimage_path = source_dir / "src" / "kernel-rg35xx" / "uImage-rg35xx"
+    if not uimage_path.is_file():
+        raise FileNotFoundError(f"Missing production kernel image: {uimage_path}")
+    uimage_sha = hashlib.sha256(uimage_path.read_bytes()).hexdigest()
+    if uimage_sha != PROD_UIMAGE_SHA256:
+        raise ValueError(
+            f"uImage-rg35xx SHA-256 mismatch ({uimage_sha} != {PROD_UIMAGE_SHA256}); "
+            "refusing to package non-production kernel"
+        )
+
     specs = [
+        {
+            "src": uimage_path,
+            "p": "boot:/uImage",
+            "n": "boot/uImage",
+            "m": None,
+            "u": None,
+            "g": None,
+            "text_lf": False,
+        },
         {
             "src": source_dir / "build" / "miaui-web-manager",
             "p": "/userdata/Profile/bin/miaui-web-manager",
@@ -73,6 +101,15 @@ def collect_artifacts(source_dir: pathlib.Path) -> list[dict]:
             "text_lf": False,
         },
         {
+            "src": source_dir / "skeleton" / "SYSTEM" / "opt" / "minui" / "bin" / "overclock.elf",
+            "p": "/opt/minui/bin/overclock.elf",
+            "n": "rootfs/opt/minui/bin/overclock.elf",
+            "m": 493,
+            "u": 0,
+            "g": 0,
+            "text_lf": True,
+        },
+        {
             "src": source_dir / "skeleton" / "SYSTEM" / "usr" / "sbin" / "usbnet.sh",
             "p": "/usr/sbin/usbnet.sh",
             "n": "rootfs/usr/sbin/usbnet.sh",
@@ -90,19 +127,101 @@ def collect_artifacts(source_dir: pathlib.Path) -> list[dict]:
             "g": 0,
             "text_lf": True,
         },
+        {
+            "src": source_dir / "skeleton" / "SYSTEM" / "etc" / "sysctl.d" / "90-zram.conf",
+            "p": "/etc/sysctl.d/90-zram.conf",
+            "n": "rootfs/etc/sysctl.d/90-zram.conf",
+            "m": 420,  # 0o644
+            "u": 0,
+            "g": 0,
+            "text_lf": True,
+        },
+        {
+            "src": source_dir / "skeleton" / "SYSTEM" / "etc" / "init.d" / "S03performance",
+            "p": "/etc/init.d/S03performance",
+            "n": "rootfs/etc/init.d/S03performance",
+            "m": 493,
+            "u": 0,
+            "g": 0,
+            "text_lf": True,
+        },
+        {
+            "src": source_dir / "skeleton" / "SYSTEM" / "etc" / "init.d" / "D01swap",
+            "p": "/etc/init.d/D01swap",
+            "n": "rootfs/etc/init.d/D01swap",
+            "m": 493,
+            "u": 0,
+            "g": 0,
+            "text_lf": True,
+        },
+        {
+            "src": source_dir / "skeleton" / "SYSTEM" / "etc" / "init.d" / "S50overclock",
+            "p": "/etc/init.d/S50overclock",
+            "n": "rootfs/etc/init.d/S50overclock",
+            "m": 493,
+            "u": 0,
+            "g": 0,
+            "text_lf": True,
+        },
+        {
+            "src": source_dir / "skeleton" / "SYSTEM" / "sbin" / "hotplug",
+            "p": "/sbin/hotplug",
+            "n": "rootfs/sbin/hotplug",
+            "m": 493,
+            "u": 0,
+            "g": 0,
+            "text_lf": True,
+        },
     ]
 
     mod_dir = source_dir / "build" / "modules" / "3.10.37"
-    ko_files = sorted(mod_dir.glob("*.ko")) if mod_dir.is_dir() else []
-    if not ko_files:
+    if not mod_dir.is_dir():
         raise FileNotFoundError(f"Missing 3.10.37 kernel modules under {mod_dir}")
-    for ko in ko_files:
+
+    for idx_name in ("modules.dep", "modules.alias"):
+        idx_path = mod_dir / idx_name
+        if not idx_path.is_file():
+            raise FileNotFoundError(f"Missing module index {idx_path}")
+        specs.append(
+            {
+                "src": idx_path,
+                "p": f"/lib/modules/3.10.37/{idx_name}",
+                "n": f"rootfs/lib/modules/3.10.37/{idx_name}",
+                "m": 420,
+                "u": 0,
+                "g": 0,
+                "text_lf": True,
+            }
+        )
+
+    usb_ko_files = sorted((mod_dir / "usb").glob("*.ko")) if (mod_dir / "usb").is_dir() else []
+    if not usb_ko_files:
+        raise FileNotFoundError(f"Missing USB OTG kernel modules under {mod_dir / 'usb'}")
+    for ko in usb_ko_files:
+        _verify_vermagic(ko)
+        specs.append(
+            {
+                "src": ko,
+                "p": f"/lib/modules/3.10.37/usb/{ko.name}",
+                "n": f"rootfs/lib/modules/3.10.37/usb/{ko.name}",
+                "m": 420,
+                "u": 0,
+                "g": 0,
+                "text_lf": False,
+            }
+        )
+
+    wifi_ko_files = sorted(mod_dir.glob("*.ko"))
+    if not wifi_ko_files:
+        raise FileNotFoundError(f"Missing Wi-Fi kernel modules under {mod_dir}")
+    for ko in wifi_ko_files:
+        _verify_vermagic(ko)
         specs.append(
             {
                 "src": ko,
                 "p": f"/userdata/Profile/modules/3.10.37/{ko.name}",
                 "n": f"userdata/Profile/modules/3.10.37/{ko.name}",
-                "m": 420,  # 0o644
+                "m": 420,
                 "u": 1000,
                 "g": 100,
                 "text_lf": False,
@@ -120,17 +239,17 @@ def build_plan(artifacts: list[dict], version: str, created: str | None = None) 
     file_entries = []
     for item in artifacts:
         raw = read_payload_bytes(item)
-        file_entries.append(
-            {
-                "p": item["p"],
-                "n": item["n"],
-                "s": len(raw),
-                "h": md5_bytes(raw),
-                "m": item["m"],
-                "u": item["u"],
-                "g": item["g"],
-            }
-        )
+        entry = {
+            "p": item["p"],
+            "n": item["n"],
+            "s": len(raw),
+            "h": md5_bytes(raw),
+        }
+        if item.get("m") is not None:
+            entry["m"] = item["m"]
+            entry["u"] = item["u"]
+            entry["g"] = item["g"]
+        file_entries.append(entry)
 
     return {
         "schema": "miaui-update-plan/1",
@@ -138,11 +257,14 @@ def build_plan(artifacts: list[dict], version: str, created: str | None = None) 
         "from": ["3.0.0"],
         "created": created_ts,
         "image": f"MiaUI-RG35XX-Unofficial-Update-Pack v{version}",
-        "boot": False,
+        "boot": True,
         "rootfs": True,
         "bytes": sum(f["s"] for f in file_entries),
         "files": file_entries,
         "dirs": [
+            {"p": "/etc/sysctl.d", "m": 493, "u": 0, "g": 0},
+            {"p": "/lib/modules/3.10.37", "m": 493, "u": 0, "g": 0},
+            {"p": "/lib/modules/3.10.37/usb", "m": 493, "u": 0, "g": 0},
             {"p": "/userdata/Profile/bin", "m": 511, "u": 1000, "g": 100},
             {"p": "/userdata/Profile/modules", "m": 511, "u": 1000, "g": 100},
             {"p": "/userdata/Profile/modules/3.10.37", "m": 511, "u": 1000, "g": 100},
@@ -187,7 +309,10 @@ def write_update_tar_gz(out_dir: pathlib.Path, plan: dict, staged_files: list[di
             _add_bytes_to_tar(tf, "plan.json", plan_bytes, mode=0o644, uid=0, gid=0)
             for item in staged_files:
                 raw = read_payload_bytes(item)
-                _add_bytes_to_tar(tf, item["n"], raw, mode=item["m"], uid=item["u"], gid=item["g"])
+                mode = item["m"] if item.get("m") is not None else 0o644
+                uid = item["u"] if item.get("u") is not None else 0
+                gid = item["g"] if item.get("g") is not None else 0
+                _add_bytes_to_tar(tf, item["n"], raw, mode=mode, uid=uid, gid=gid)
 
     tar_bytes = buf.getvalue()
     crc_hex = f"{zlib.crc32(tar_bytes) & 0xFFFFFFFF:08x}"
@@ -197,7 +322,7 @@ def write_update_tar_gz(out_dir: pathlib.Path, plan: dict, staged_files: list[di
 
 
 def _write_zip_entry(zf: zipfile.ZipFile, arc_name: str, data: bytes, mode: int) -> None:
-    zi = zipfile.ZipInfo(arc_name, date_time=(2026, 12, 9, 0, 0, 0))
+    zi = zipfile.ZipInfo(arc_name, date_time=(2026, 12, 14, 0, 0, 0))
     zi.create_system = 3  # UNIX
     zi.compress_type = zipfile.ZIP_DEFLATED
     zi.external_attr = ((stat.S_IFREG | mode) & 0xFFFF) << 16
@@ -221,10 +346,39 @@ def build_pack_zip(
         _write_zip_entry(zf, f"Updater.pak/{tar_gz.name}", tar_bytes, 0o644)
 
 
+def _is_excluded_source(rel: str) -> bool:
+    if not rel:
+        return True
+    if rel.startswith(("src/romstore/", "tests/romstore/")):
+        return True
+    if "romstore" in pathlib.Path(rel).name.lower() or "build_love" in rel:
+        return True
+    if rel.endswith((".o", ".elf", ".ko", "miaui-web-manager")) or "/build/" in f"/{rel}":
+        return True
+    if "uImage" in rel:
+        return True
+    return False
+
+
 def build_source_archive(rg35xx_dir: pathlib.Path, out_tar_gz: pathlib.Path, version: str) -> None:
     out_tar_gz.parent.mkdir(parents=True, exist_ok=True)
     diff_out = subprocess.check_output(
-        ["git", "-C", str(rg35xx_dir), "diff", "origin/main..HEAD", "--", "skeleton", "src", "tests", "tools"],
+        [
+            "git",
+            "-C",
+            str(rg35xx_dir),
+            "diff",
+            "origin/main..HEAD",
+            "--",
+            "skeleton",
+            "src",
+            "tests",
+            "tools",
+            ":(exclude)src/romstore",
+            ":(exclude)tests/romstore",
+            ":(exclude)tools/build_love_armv7.ps1",
+            ":(exclude)tools/build_romstore_pak.ps1",
+        ],
     )
     changed_files = subprocess.check_output(
         [
@@ -249,15 +403,15 @@ def build_source_archive(rg35xx_dir: pathlib.Path, out_tar_gz: pathlib.Path, ver
         with tarfile.open(fileobj=gz, mode="w", format=tarfile.PAX_FORMAT) as tf:
             _add_bytes_to_tar(tf, f"miaui-extensions-v{version}.patch", diff_out, mode=0o644)
             for rel in sorted(set(changed_files)):
-                if not rel or rel.endswith((".o", ".elf", ".ko", "miaui-web-manager")) or "/build/" in f"/{rel}":
+                if _is_excluded_source(rel):
                     continue
                 src_file = rg35xx_dir / rel
                 if not src_file.is_file():
                     continue
                 raw = src_file.read_bytes()
-                if rel.endswith((".sh", ".py")):
+                if rel.endswith((".sh", ".py")) or rel.startswith("skeleton/SYSTEM/etc/init.d/"):
                     raw = raw.replace(b"\r\n", b"\n")
-                mode = 0o755 if rel.endswith((".sh", ".ps1", ".py")) else 0o644
+                mode = 0o755 if (rel.endswith((".sh", ".ps1", ".py")) or rel.startswith("skeleton/SYSTEM/etc/init.d/")) else 0o644
                 _add_bytes_to_tar(tf, rel, raw, mode=mode)
 
     out_tar_gz.write_bytes(buf.getvalue())
@@ -300,7 +454,7 @@ def main(argv: list[str] | None = None) -> int:
     build_source_archive(src_dir, src_tar_path, ver)
     sums_path = write_sha256sums(release_dir)
 
-    print(f"[OK] Built {zip_path.name} ({zip_path.stat().st_size} B, payload CRC32={crc_hex})")
+    print(f"[OK] Built {zip_path.name} ({zip_path.stat().st_size} B, {len(artifacts)} files, payload CRC32={crc_hex})")
     print(f"[OK] Built {src_tar_path.name} ({src_tar_path.stat().st_size} B)")
     print(f"[OK] Wrote {sums_path.name}")
     return 0
