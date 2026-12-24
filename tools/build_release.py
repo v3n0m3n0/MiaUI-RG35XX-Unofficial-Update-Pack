@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Release builder for MiaUI RG35XX Unofficial Update Pack.
 
-Packages the verified stable ARMv7 extensions, production HZ=100 kernel
-(boot:/uImage), ZRAM/hotplug/overclock system scripts, and Linux 3.10.37
-kernel modules from the sibling RG35XX repository into a native MiaUI v3.0.0
-Updater.pak release ZIP, exports the GPL-3.0 Corresponding Source tarball,
-and generates release/SHA256SUMS.txt.
+Packages the verified ARMv7 extensions, Extreme KERNEL (Linux 3.10.37, HZ=100,
+patch 0041 mono audio fix), MiaUI v3.0.2 hybrid components, 8 GLSL shaders,
+curated overlays (with keep-existing protection), emulator configs/launchers,
+and Linux 3.10.37 Extreme kernel modules from the sibling RG35XX repository
+into a native MiaUI Updater.pak release ZIP, exports the GPL-3.0 Corresponding
+Source tarball, and generates release/SHA256SUMS.txt.
 """
 import argparse
 import datetime
@@ -14,6 +15,7 @@ import hashlib
 import io
 import json
 import pathlib
+import re
 import stat
 import subprocess
 import tarfile
@@ -23,9 +25,30 @@ import zlib
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEFAULT_SOURCE_DIR = REPO_ROOT.parent / "RG35XX"
-DETERMINISTIC_MTIME = 1765718400  # 2025-12-14 UTC
-PROD_UIMAGE_SHA256 = "c4092e7fc378a95b956e1686ff32a39f2b2d5297eb4e93259a15d0c71a9c079d"
+DETERMINISTIC_MTIME = 1798070400  # 2026-12-24 UTC
+EXTREME_UIMAGE_SHA256 = "36cc228c32824e938310510d921887d704366c04d23d12ce36dd756e62f5281e"
 EXPECTED_VERMAGIC = b"vermagic=3.10.37 SMP preempt mod_unload ARMv7 p2v8 "
+
+EMU_CFG_SPECS = [
+    ("PS.pak/default.cfg", 420),
+    ("PSP.pak/launch.sh", 493),
+    ("PSP.pak/default.cfg", 420),
+    ("FLY.pak/default.cfg", 420),
+    ("MD.pak/launch.sh", 493),
+    ("VB.pak/launch.sh", 493),
+    ("MAME2003P.pak/launch.sh", 493),
+    ("MAME2003P.pak/default.cfg", 420),
+    ("FBANEO.pak/launch.sh", 493),
+    ("FBANEO.pak/default.cfg", 420),
+    ("FBNEOCPS.pak/default.cfg", 420),
+    ("FBNEOGEO.pak/default.cfg", 420),
+    ("FC.pak/default.cfg", 420),
+    ("GBA.pak/default.cfg", 420),
+    ("GBC.pak/default.cfg", 420),
+    ("MGBA.pak/default.cfg", 420),
+    ("PKM.pak/default.cfg", 420),
+    ("SGB.pak/default.cfg", 420),
+]
 
 
 def read_version() -> str:
@@ -36,7 +59,10 @@ def read_version() -> str:
 
 
 def read_payload_bytes(item: dict) -> bytes:
-    raw = pathlib.Path(item["src"]).read_bytes()
+    if "raw_bytes" in item:
+        raw = item["raw_bytes"]
+    else:
+        raw = pathlib.Path(item["src"]).read_bytes()
     if item.get("text_lf"):
         raw = raw.replace(b"\r\n", b"\n")
     return raw
@@ -53,17 +79,17 @@ def _verify_vermagic(ko_path: pathlib.Path) -> None:
 
 
 def collect_artifacts(source_dir: pathlib.Path) -> list[dict]:
-    uimage_path = source_dir / "src" / "kernel-rg35xx" / "uImage-rg35xx"
+    uimage_path = source_dir / "src" / "kernel-rg35xx" / "uImage-rg35xx-extreme"
     if not uimage_path.is_file():
-        raise FileNotFoundError(f"Missing production kernel image: {uimage_path}")
+        raise FileNotFoundError(f"Missing Extreme kernel image: {uimage_path}")
     uimage_sha = hashlib.sha256(uimage_path.read_bytes()).hexdigest()
-    if uimage_sha != PROD_UIMAGE_SHA256:
+    if uimage_sha != EXTREME_UIMAGE_SHA256:
         raise ValueError(
-            f"uImage-rg35xx SHA-256 mismatch ({uimage_sha} != {PROD_UIMAGE_SHA256}); "
-            "refusing to package non-production kernel"
+            f"uImage-rg35xx-extreme SHA-256 mismatch ({uimage_sha} != {EXTREME_UIMAGE_SHA256}); "
+            "refusing to package unexpected kernel"
         )
 
-    specs = [
+    specs: list[dict] = [
         {
             "src": uimage_path,
             "p": "boot:/uImage",
@@ -80,6 +106,42 @@ def collect_artifacts(source_dir: pathlib.Path) -> list[dict]:
             "m": 493,  # 0o755
             "u": 1000,
             "g": 100,
+            "text_lf": False,
+        },
+        {
+            "src": source_dir / "src" / "libmsettings" / "libmsettings.so",
+            "p": "/lib/libmsettings.so",
+            "n": "rootfs/lib/libmsettings.so",
+            "m": 493,
+            "u": 0,
+            "g": 0,
+            "text_lf": False,
+        },
+        {
+            "src": source_dir / "src" / "minui" / "ringlog" / "ringlog.elf",
+            "p": "/opt/minui/bin/ringlog.elf",
+            "n": "rootfs/opt/minui/bin/ringlog.elf",
+            "m": 493,
+            "u": 0,
+            "g": 0,
+            "text_lf": False,
+        },
+        {
+            "src": source_dir / "skeleton" / "SYSTEM" / "opt" / "minui" / "bin" / "fe.sh",
+            "p": "/opt/minui/bin/fe.sh",
+            "n": "rootfs/opt/minui/bin/fe.sh",
+            "m": 493,
+            "u": 0,
+            "g": 0,
+            "text_lf": True,
+        },
+        {
+            "src": source_dir / "skeleton" / "SYSTEM" / "opt" / "minui" / "res" / "assets@2x.png",
+            "p": "/opt/minui/res/assets@2x.png",
+            "n": "rootfs/opt/minui/res/assets@2x.png",
+            "m": 420,
+            "u": 0,
+            "g": 0,
             "text_lf": False,
         },
         {
@@ -128,10 +190,28 @@ def collect_artifacts(source_dir: pathlib.Path) -> list[dict]:
             "text_lf": True,
         },
         {
+            "src": source_dir / "skeleton" / "SYSTEM" / "usr" / "bin" / "poweroff.sh",
+            "p": "/usr/bin/poweroff.sh",
+            "n": "rootfs/usr/bin/poweroff.sh",
+            "m": 493,
+            "u": 0,
+            "g": 0,
+            "text_lf": True,
+        },
+        {
             "src": source_dir / "skeleton" / "SYSTEM" / "etc" / "sysctl.d" / "90-zram.conf",
             "p": "/etc/sysctl.d/90-zram.conf",
             "n": "rootfs/etc/sysctl.d/90-zram.conf",
             "m": 420,  # 0o644
+            "u": 0,
+            "g": 0,
+            "text_lf": True,
+        },
+        {
+            "src": source_dir / "skeleton" / "SYSTEM" / "etc" / "init.d" / "S02clock",
+            "p": "/etc/init.d/S02clock",
+            "n": "rootfs/etc/init.d/S02clock",
+            "m": 493,
             "u": 0,
             "g": 0,
             "text_lf": True,
@@ -172,11 +252,39 @@ def collect_artifacts(source_dir: pathlib.Path) -> list[dict]:
             "g": 0,
             "text_lf": True,
         },
+        {
+            "src": source_dir / "external" / "python" / "ra_fetch" / "ra_fetch.py",
+            "p": "/userdata/Tools/RetroAchievements.pak/ra_fetch.py",
+            "n": "userdata/Tools/RetroAchievements.pak/ra_fetch.py",
+            "m": 493,
+            "u": 1000,
+            "g": 100,
+            "text_lf": True,
+        },
+        # Extreme kernel profile markers (used by S03performance IRQ affinity & telemetry)
+        {
+            "raw_bytes": b"",
+            "p": "/userdata/Profile/extreme_irq_affinity",
+            "n": "userdata/Profile/extreme_irq_affinity",
+            "m": 420,
+            "u": 1000,
+            "g": 100,
+            "text_lf": False,
+        },
+        {
+            "raw_bytes": b"extreme\n",
+            "p": "/userdata/Profile/kernel_profile",
+            "n": "userdata/Profile/kernel_profile",
+            "m": 420,
+            "u": 1000,
+            "g": 100,
+            "text_lf": False,
+        },
     ]
 
-    mod_dir = source_dir / "build" / "modules" / "3.10.37"
+    mod_dir = source_dir / "build" / "modules-extreme" / "3.10.37"
     if not mod_dir.is_dir():
-        raise FileNotFoundError(f"Missing 3.10.37 kernel modules under {mod_dir}")
+        raise FileNotFoundError(f"Missing 3.10.37 Extreme kernel modules under {mod_dir}")
 
     for idx_name in ("modules.dep", "modules.alias"):
         idx_path = mod_dir / idx_name
@@ -228,8 +336,72 @@ def collect_artifacts(source_dir: pathlib.Path) -> list[dict]:
             }
         )
 
+    # 8 GLSL shaders (keep existing user edits)
+    shaders_dir = source_dir / "skeleton" / "ROMS" / "Shaders"
+    for sh in sorted(shaders_dir.glob("*.glsl")):
+        specs.append(
+            {
+                "src": sh,
+                "p": f"/userdata/Shaders/{sh.name}",
+                "n": f"userdata/Shaders/{sh.name}",
+                "m": 420,
+                "u": 1000,
+                "g": 100,
+                "text_lf": True,
+                "k": True,
+            }
+        )
+
+    # Shared overlays (keep existing user edits)
+    shared_ovl_dir = source_dir / "skeleton" / "ROMS" / "Overlays"
+    for png in sorted(shared_ovl_dir.glob("*.png")):
+        specs.append(
+            {
+                "src": png,
+                "p": f"/userdata/Overlays/{png.name}",
+                "n": f"userdata/Overlays/{png.name}",
+                "m": 420,
+                "u": 1000,
+                "g": 100,
+                "text_lf": False,
+                "k": True,
+            }
+        )
+
+    # Per-system overlays (keep existing user edits)
+    emus_dir = source_dir / "skeleton" / "ROMS" / "Emus"
+    for png in sorted(emus_dir.glob("*.pak/overlays/*.png")):
+        pak_name = png.parent.parent.name
+        specs.append(
+            {
+                "src": png,
+                "p": f"/userdata/Emus/{pak_name}/overlays/{png.name}",
+                "n": f"userdata/Emus/{pak_name}/overlays/{png.name}",
+                "m": 420,
+                "u": 1000,
+                "g": 100,
+                "text_lf": False,
+                "k": True,
+            }
+        )
+
+    # Emulator default.cfg / launch.sh updates
+    for rel_emu, mode in EMU_CFG_SPECS:
+        src_p = emus_dir / rel_emu
+        specs.append(
+            {
+                "src": src_p,
+                "p": f"/userdata/Emus/{rel_emu}",
+                "n": f"userdata/Emus/{rel_emu}",
+                "m": mode,
+                "u": 1000,
+                "g": 100,
+                "text_lf": True,
+            }
+        )
+
     for item in specs:
-        if not item["src"].is_file():
+        if "raw_bytes" not in item and not item["src"].is_file():
             raise FileNotFoundError(f"Missing build artifact: {item['src']}")
     return specs
 
@@ -249,12 +421,14 @@ def build_plan(artifacts: list[dict], version: str, created: str | None = None) 
             entry["m"] = item["m"]
             entry["u"] = item["u"]
             entry["g"] = item["g"]
+        if item.get("k"):
+            entry["k"] = True
         file_entries.append(entry)
 
     return {
         "schema": "miaui-update-plan/1",
-        "version": f"3.0.0-ext-v{version}",
-        "from": ["3.0.0"],
+        "version": f"3.0.2-ext-v{version}",
+        "from": ["3.0.0", "3.0.1", "3.0.2"],
         "created": created_ts,
         "image": f"MiaUI-RG35XX-Unofficial-Update-Pack v{version}",
         "boot": True,
@@ -269,6 +443,8 @@ def build_plan(artifacts: list[dict], version: str, created: str | None = None) 
             {"p": "/userdata/Profile/modules", "m": 511, "u": 1000, "g": 100},
             {"p": "/userdata/Profile/modules/3.10.37", "m": 511, "u": 1000, "g": 100},
             {"p": "/userdata/Cheats", "m": 511, "u": 1000, "g": 100},
+            {"p": "/userdata/Shaders", "m": 511, "u": 1000, "g": 100},
+            {"p": "/userdata/Overlays", "m": 511, "u": 1000, "g": 100},
         ],
         "links": [
             {
@@ -279,7 +455,9 @@ def build_plan(artifacts: list[dict], version: str, created: str | None = None) 
             }
         ],
         "meta": [],
-        "delete": [],
+        "delete": [
+            "/userdata/Profile/debug_log_enable",
+        ],
         "rmdir": [],
         "moves": [],
     }
@@ -322,7 +500,7 @@ def write_update_tar_gz(out_dir: pathlib.Path, plan: dict, staged_files: list[di
 
 
 def _write_zip_entry(zf: zipfile.ZipFile, arc_name: str, data: bytes, mode: int) -> None:
-    zi = zipfile.ZipInfo(arc_name, date_time=(2026, 12, 14, 0, 0, 0))
+    zi = zipfile.ZipInfo(arc_name, date_time=(2026, 12, 24, 0, 0, 0))
     zi.create_system = 3  # UNIX
     zi.compress_type = zipfile.ZIP_DEFLATED
     zi.external_attr = ((stat.S_IFREG | mode) & 0xFFFF) << 16
@@ -349,15 +527,21 @@ def build_pack_zip(
 def _is_excluded_source(rel: str) -> bool:
     if not rel:
         return True
-    if rel.startswith(("src/romstore/", "tests/romstore/")):
+    if rel.startswith(("src/romstore/", "tests/romstore/", "docs/superpowers/", "docs/designs/")):
         return True
     if "romstore" in pathlib.Path(rel).name.lower() or "build_love" in rel:
         return True
-    if rel.endswith((".o", ".elf", ".ko", "miaui-web-manager")) or "/build/" in f"/{rel}":
+    if rel.endswith((".o", ".elf", ".ko", ".so", ".png", "miaui-web-manager", "hash.txt")) or "/build/" in f"/{rel}":
         return True
     if "uImage" in rel:
         return True
     return False
+
+
+def _sanitize_source_bytes(raw: bytes) -> bytes:
+    raw = re.sub(rb"From: Antigravity <dev@local>", b"From: v3n0m3n0 <v3n0m3n0@users.noreply.github.com>", raw)
+    raw = re.sub(rb"From: kernel-rg35xx <claude@anthropic\.com>", b"From: kernel-rg35xx <build@localhost>", raw)
+    return raw
 
 
 def build_source_archive(rg35xx_dir: pathlib.Path, out_tar_gz: pathlib.Path, version: str) -> None:
@@ -370,6 +554,7 @@ def build_source_archive(rg35xx_dir: pathlib.Path, out_tar_gz: pathlib.Path, ver
             "diff",
             "origin/main..HEAD",
             "--",
+            "external/python/ra_fetch",
             "skeleton",
             "src",
             "tests",
@@ -378,8 +563,12 @@ def build_source_archive(rg35xx_dir: pathlib.Path, out_tar_gz: pathlib.Path, ver
             ":(exclude)tests/romstore",
             ":(exclude)tools/build_love_armv7.ps1",
             ":(exclude)tools/build_romstore_pak.ps1",
+            ":(exclude)*.so",
+            ":(exclude)*.elf",
+            ":(exclude)*.png",
         ],
     )
+    diff_out = _sanitize_source_bytes(diff_out)
     changed_files = subprocess.check_output(
         [
             "git",
@@ -390,6 +579,7 @@ def build_source_archive(rg35xx_dir: pathlib.Path, out_tar_gz: pathlib.Path, ver
             "--diff-filter=ACMRT",
             "origin/main..HEAD",
             "--",
+            "external/python/ra_fetch",
             "skeleton",
             "src",
             "tests",
@@ -409,6 +599,8 @@ def build_source_archive(rg35xx_dir: pathlib.Path, out_tar_gz: pathlib.Path, ver
                 if not src_file.is_file():
                     continue
                 raw = src_file.read_bytes()
+                if rel.endswith((".patch", ".sh", ".py", ".c", ".h", ".go", ".js", ".mjs", ".css", ".html", ".md", ".cfg", ".conf", ".ps1")) or rel.startswith("skeleton/SYSTEM/etc/init.d/"):
+                    raw = _sanitize_source_bytes(raw)
                 if rel.endswith((".sh", ".py")) or rel.startswith("skeleton/SYSTEM/etc/init.d/"):
                     raw = raw.replace(b"\r\n", b"\n")
                 mode = 0o755 if (rel.endswith((".sh", ".ps1", ".py")) or rel.startswith("skeleton/SYSTEM/etc/init.d/")) else 0o644

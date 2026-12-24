@@ -4,18 +4,27 @@ Copyright (c) 2026 @v3n0m3n0
 This program is free software: you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
 the Free Software Foundation, either version 3 of the License, or
-(at your option) any later version.
+(at your option) any later version (see LICENSE). The bundled Linux 3.10.37
+kernel (boot:/uImage) and kernel modules (.ko) are licensed under GNU GPL v2.0.
 
 This distribution is an UNOFFICIAL community update pack built for:
 - MiaUI-GPU-RG35XX (https://github.com/miaui-cfw/MiaUI-GPU-RG35XX)
   Includes the unmodified MiaUI v3.0.0 Updater.pak installer
-  (updater/launch.sh and updater/local_updater.py).
+  (updater/launch.sh and updater/local_updater.py) as well as features and
+  fixes integrated from official MiaUI v3.0.2 (Launch Error Modal, ringlog,
+  Quick Menu -> MinArch, Screen Position, mmap Save States, FDS Disk Control,
+  libmsettings, S02clock, assets@2x.png, and emulator launcher/Turbo updates).
 
 Additional upstream & third-party projects incorporated or integrated:
+- rg35xx-cfw/s500_kernel (https://github.com/rg35xx-cfw/s500_kernel) - GNU GPL v2.0
 - MinUI (https://github.com/shauninman/MinUI-Legacy-RG35XX) - MIT License
-- Koriki / Batocera (https://github.com/rg35xx-cfw/Koriki)
+- Koriki / Batocera (https://github.com/rg35xx-cfw/Koriki) & RedOnion (overlays)
 - RetroAchievements / rcheevos (https://github.com/RetroAchievements/rcheevos) - MIT License
 - Libretro Database, Thumbnails & Common Headers (https://github.com/libretro)
 
-Corresponding Source for all modified C, Go, and shell components delivered by
-each release is provided in the accompanying MiaUI-RG35XX-Extensions-src_v<version>.tar.gz archive.
+Corresponding Source for all modified C, Go, Python, and shell components
+delivered by each release is provided in the accompanying
+MiaUI-RG35XX-Extensions-src_v<version>.tar.gz archive.
+
+NO WARRANTY: Distributed WITHOUT ANY WARRANTY; without even the implied warranty
+of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.

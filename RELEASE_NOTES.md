@@ -1,27 +1,17 @@
-# Release Notes
+# MiaUI RG35XX Unofficial Update Pack — `v3.0.0`
 
-## v2.0.0 (2026-12-14)
+**Major release** for **Anbernic RG35XX (2023 / OG)** running **MiaUI `v3.0.0`–`v3.0.2`**, built on the **Extreme KERNEL (`3.10.37`, `HZ=100`, patch `0041`)** and integrating **official MiaUI `v3.0.2` upstream features** (credit: [`miaui-cfw/MiaUI-GPU-RG35XX`](https://github.com/miaui-cfw/MiaUI-GPU-RG35XX)) alongside **8 GLSL shaders**, **77 curated `640×480` overlays**, **HDMI mirroring**, **opt-in `128 MB LZ4` ZRAM**, **USB OTG Wi-Fi / controllers / audio**, and the **Go Web Manager**.
 
-Major stable release adding the **Linux `3.10.37` (`HZ=100`) kernel (`boot:/uImage`)**, **USB OTG Gamepad/Audio hotplug**, **opt-in `64 MB LZ4` ZRAM**, **`1-Hz` Extended `Debug HUD`**, and **`Extreme OC (1608 MHz)` safety confirmation**, built on `v1.1.0` (USB OTG Wi-Fi, Web Manager, `Y INFO`, Two-Layer Cheats Engine).
+## Highlights in `v3.0.0`
+- **Extreme KERNEL (`uImage-rg35xx-extreme`, `patch 0041`):** Stable GPU OC (`400 / 480 MHz`), Cortex-A9 tuning, isolated IRQ affinity (`extreme_irq_affinity`), HDMI mirror/clean disable (`0039`), Mono Audio 2× speed fix (`0041`), `exFAT` SD2, `100 Hz` pad polling, `25` USB OTG `.ko` + `5` Wi-Fi `.ko` modules, and opt-in `128 MB LZ4` ZRAM.
+- **Integrated from Official MiaUI `v3.0.2` (`miaui-cfw/MiaUI-GPU-RG35XX`):** Launch Error Modal + `ringlog.elf` + `fe.sh`, `Quick Menu -> MinArch` (`Overlays` + RetroAchievements), `Screen Position` (`Center`/`Top`/`Bottom`), unified Crash Handler (SRAM `.sav.bak` + RTC), zero-copy `mmap` Save States + `.ra` FNV-1a seal + `State_read()` dynamic savestate fix, FDS Disk Control, `A7800`/`NDS` RA, `assets@2x.png`, `S02clock`, `poweroff.sh`, `ra_fetch.py`, `VB.pak` `--32bits`, and Turbo-binds.
+- **Shaders, Overlays & UX:** Live Multi-Overlay Picker, `8` GLSL shaders + `77` overlays (installed with `"k": true` so user files are never overwritten), `Settings -> System` (`HW Info`, `HDMI`, `ZRAM 128 MB`, `Time & Date`, `Haptics`), Core Switcher, `1-Hz` Debug HUD, `Extreme OC (1608 MHz)` confirmation gate, `Y INFO` modal, Two-Layer Cheats Engine, and Go Web Manager.
 
-### Highlights
-- **Kernel & Drivers (`boot:/uImage` `HZ=100` + `15` `usb/*.ko` + `5` Wi-Fi `.ko`):** `100 Hz` gamepad polling, `exFAT` SD2 support, `ZRAM LZ4` TOCTOU fix, backported Xbox One GIP (`xpad`) & modern XInput/HID/USB Audio drivers, `/sbin/hotplug` (`modprobe`), and `Quick Menu -> Network -> USB Host (OTG)`.
-- **System & Memory (`Settings -> System`):** Opt-in `ZRAM (64 MB LZ4)` (`/userdata/Profile/zram_enable`, `Off` by default), `D01swap` stop guard, `S03performance` coldplug & LMK/sysctl tuning, and `overclock.elf` / `S50overclock`.
-- **MinArch (`minarch.elf`):** `1-Hz` Extended `Debug HUD` (`RAM`, logical `ZRAM`, `MHz`, `°C`, `V`, `THR`) and session-only `Extreme OC (1608 MHz)` with double `A/B` instability prompt.
-- **Installer & Privacy:** Uses MiaUI's native `Updater.pak` (`boot: true`, `rootfs: true`, `miaui-update-plan/1`) with `-trimpath` ELFs and `@v3n0m3n0` anonymization verified across all artifacts.
+## Companion Packs
+- **Optimized Cores:** [RG35XX-Libretro-Cores-Updater](https://github.com/v3n0m3n0/RG35XX-Libretro-Cores-Updater) (`PPSSPP v2.3`, `MAME 2003 Xtreme Amped`, `FBNeo`).
+- **Standalone Extreme KERNEL:** [RG35XX-Extreme-Kernel-Updater](https://github.com/v3n0m3n0/RG35XX-Extreme-Kernel-Updater).
 
-See [`docs/releases/v2.0.0.md`](docs/releases/v2.0.0.md) for installation instructions and asset details.
-
----
-
-## v1.1.0 (2026-12-09)
-
-Adds **USB OTG Wi-Fi connectivity** across Quick Menu, system scripts, Linux `3.10.37` modules, and the MiaUI Web Manager, alongside all `v1.0.0` extensions (`Files`, `BIOS`, `Scraper Studio`, `Cheats Hub`, `Y INFO`, `Two-Layer Cheats Engine`).
-
-See [`docs/releases/v1.1.0.md`](docs/releases/v1.1.0.md) for `v1.1.0` details.
-
----
-
-## v1.0.0 (2026-12-08)
-
-First public **Unofficial Update Pack** release for **MiaUI v3.0.0 (RG35XX OG)**. See [`docs/releases/v1.0.0.md`](docs/releases/v1.0.0.md).
+## Install
+1. Download `MiaUI-Unofficial-Update-Pack_v3.0.0.zip`.
+2. Unzip and copy `Updater.pak` to `/Tools/` on your SD card.
+3. Press `MENU` -> **Tools** -> **Updater**. Your saves, ROMs, BIOS files, custom shaders/overlays, and ports are never touched.

@@ -1,28 +1,8 @@
-# Prebuilt Unofficial Update Pack (`v2.0.0`)
+# Release Artifacts (`v3.0.0`)
 
-This directory contains the release artifacts for **MiaUI RG35XX Unofficial Update Pack (`v2.0.0`)** targeting **MiaUI v3.0.0** on the **Anbernic RG35XX (OG)**, together with the GPL-3.0 Corresponding Source archive and SHA-256 checksums.
+- **`MiaUI-Unofficial-Update-Pack_v3.0.0.zip`** — Native MiaUI `Updater.pak` package for MiaUI `v3.0.0`–`v3.0.2` (Extreme KERNEL `3.10.37` + MiaUI `v3.0.2` hybrid extensions + 8 GLSL shaders + 77 overlays + Web Manager).
+- **`MiaUI-RG35XX-Extensions-src_v3.0.0.tar.gz`** — GPL Corresponding Source archive matching the `v3.0.0` build.
+- **`SHA256SUMS.txt`** — SHA-256 verification manifest for all staged release files.
 
----
-
-## Package Contents
-
-| File | Target | Description |
-|---|---|---|
-| `MiaUI-Unofficial-Update-Pack_v2.0.0.zip` | RG35XX `/userdata/Tools/` | Extractable `Updater.pak` (`launch.sh`, official `local_updater.py`, CRC32-verified `update_<crc32>.tar.gz` with production `HZ=100` `boot:/uImage`, ELFs, hotplug/ZRAM/Wi-Fi scripts, and `3.10.37` USB & Wi-Fi `.ko` modules). |
-| `MiaUI-RG35XX-Extensions-src_v2.0.0.tar.gz` | Reference / Build | GPL-3.0 Corresponding Source (`miaui-extensions-v2.0.0.patch` + modified `skeleton/`, `src/`, `tests/`, `tools/`). |
-| `SHA256SUMS.txt` | Integrity Check | SHA-256 cryptographic checksums for all release assets. |
-
----
-
-## Installation on RG35XX
-
-1. Unzip `MiaUI-Unofficial-Update-Pack_v2.0.0.zip`.
-2. Copy the `Updater.pak` folder to the `Tools` folder on your RG35XX SD card.
-3. Press `MENU`, open **Tools** (the wrench icon), and launch **Updater**.
-4. Confirm the update prompt. Your saves, ROMs, and BIOS files are never touched, and no installed port is ever deleted.
-
-## Checksum Verification
-
-```bash
-sha256sum -c SHA256SUMS.txt
-```
+## Quick Install
+Unzip `MiaUI-Unofficial-Update-Pack_v3.0.0.zip`, copy `Updater.pak` to the `Tools` folder on your SD card, then press **MENU**, open **Tools**, and launch **Updater**.

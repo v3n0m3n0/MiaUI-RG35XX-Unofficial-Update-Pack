@@ -20,7 +20,7 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-PROD_UIMAGE_SHA256 = "c4092e7fc378a95b956e1686ff32a39f2b2d5297eb4e93259a15d0c71a9c079d"
+EXTREME_UIMAGE_SHA256 = "36cc228c32824e938310510d921887d704366c04d23d12ce36dd756e62f5281e"
 EXPECTED_VERMAGIC = b"vermagic=3.10.37 SMP preempt mod_unload ARMv7 p2v8 "
 
 # Constructed dynamically so this test file itself holds no literal personal strings.
@@ -83,11 +83,11 @@ class TestReleasePack(unittest.TestCase):
             plan = json.loads(tf.extractfile(members[0]).read().decode("utf-8"))
 
             self.assertEqual(plan["schema"], "miaui-update-plan/1")
-            self.assertEqual(plan["from"], ["3.0.0"])
+            self.assertEqual(plan["from"], ["3.0.0", "3.0.1", "3.0.2"])
             self.assertTrue(plan["boot"])
             self.assertTrue(plan["rootfs"])
             self.assertEqual(plan["meta"], [])
-            self.assertEqual(plan["delete"], [])
+            self.assertEqual(plan["delete"], ["/userdata/Profile/debug_log_enable"])
             self.assertEqual(plan["rmdir"], [])
             self.assertEqual(plan["moves"], [])
             self.assertEqual(plan["bytes"], sum(f["s"] for f in plan["files"]))
@@ -99,12 +99,20 @@ class TestReleasePack(unittest.TestCase):
             expected_arcs = {
                 "boot/uImage",
                 "userdata/Profile/bin/miaui-web-manager",
+                "userdata/Profile/extreme_irq_affinity",
+                "userdata/Profile/kernel_profile",
+                "rootfs/lib/libmsettings.so",
+                "rootfs/opt/minui/bin/ringlog.elf",
+                "rootfs/opt/minui/bin/fe.sh",
+                "rootfs/opt/minui/res/assets@2x.png",
                 "rootfs/opt/minui/bin/minui.elf",
                 "rootfs/opt/minui/bin/minarch.elf",
                 "rootfs/opt/minui/bin/overclock.elf",
                 "rootfs/usr/sbin/usbnet.sh",
                 "rootfs/usr/sbin/wifinet.sh",
+                "rootfs/usr/bin/poweroff.sh",
                 "rootfs/etc/sysctl.d/90-zram.conf",
+                "rootfs/etc/init.d/S02clock",
                 "rootfs/etc/init.d/S03performance",
                 "rootfs/etc/init.d/D01swap",
                 "rootfs/etc/init.d/S50overclock",
@@ -117,9 +125,13 @@ class TestReleasePack(unittest.TestCase):
                 "userdata/Profile/modules/3.10.37/rfkill.ko",
                 "userdata/Profile/modules/3.10.37/wlan_8188etv.ko",
                 "userdata/Profile/modules/3.10.37/wlan_8723bu.ko",
+                "userdata/Shaders/Dot_Matrix.glsl",
+                "userdata/Tools/RetroAchievements.pak/ra_fetch.py",
             }
             self.assertTrue(expected_arcs.issubset(by_arc.keys()))
-            self.assertEqual(hashlib.sha256(by_arc["boot/uImage"]).hexdigest(), PROD_UIMAGE_SHA256)
+            self.assertEqual(hashlib.sha256(by_arc["boot/uImage"]).hexdigest(), EXTREME_UIMAGE_SHA256)
+            self.assertEqual(by_arc["userdata/Profile/kernel_profile"], b"extreme\n")
+            self.assertTrue(plan_files["userdata/Shaders/Dot_Matrix.glsl"].get("k"))
 
             for arc_name, raw in by_arc.items():
                 meta = plan_files[arc_name]
@@ -180,29 +192,34 @@ class TestReleasePack(unittest.TestCase):
             "skeleton/SYSTEM/usr/sbin/usbnet.sh",
             "skeleton/SYSTEM/usr/sbin/wifinet.sh",
             "skeleton/SYSTEM/sbin/hotplug",
+            "skeleton/SYSTEM/etc/init.d/S02clock",
             "skeleton/SYSTEM/etc/init.d/S03performance",
             "skeleton/SYSTEM/etc/init.d/D01swap",
             "src/kernel-rg35xx/patches/0034-zram-fix-disksize-comp_algorithm-TOCTOU-race.patch",
             "src/kernel-rg35xx/patches/0035-input-xpad-add-Xbox-One-protocol-and-modern-XInput-v.patch",
+            "src/kernel-rg35xx/patches/0038-arm-owl-optional-cortex-a9-tune-and-GPU-NANDPLL-OC.patch",
+            "src/kernel-rg35xx/patches/0039-owlfb-hdmi-mirror-null-guards-and-clean-disable.patch",
+            "src/kernel-rg35xx/patches/0040-atc260x-gauge-silence-discharge-resistor-err-on-extr.patch",
+            "src/kernel-rg35xx/patches/0041-sound-owl-fix-mono-playback-double-speed.patch",
             "src/common/zram_ctl.h",
+            "src/common/gpu_ctl.h",
+            "src/common/hdmi_ctl.h",
             "src/common/debug_hud_parse.h",
             "src/webmanager/internal/api/wifi.go",
             "src/minui/gameinfo.c",
             "src/minui/wifi_ui.c",
+            "src/common/sys_monitor.h",
             "src/minarch/cheats.c",
             "tests/c/test_zram_ctl.c",
             "tests/c/test_debug_hud_extreme.c",
+            "tests/c/test_v302_features.c",
         ):
             self.assertIn(req, names)
         for name in names:
             self.assertFalse(name.startswith(".git"), f"Unexpected .git entry: {name}")
             self.assertFalse(name.startswith(("src/romstore/", "tests/romstore/")), f"Excluded RomStore entry: {name}")
-            self.assertNotIn("0038-", name, "Stage 5 extreme patch must not be in stable src archive")
-            self.assertNotIn("0039-", name, "Stage 5 HDMI patch must not be in stable src archive")
-            self.assertNotIn("gpu_ctl.h", name, "Stage 5 gpu_ctl.h must not be in stable src archive")
-            self.assertNotIn("hdmi_ctl.h", name, "Stage 5 hdmi_ctl.h must not be in stable src archive")
             self.assertNotIn("/build/", f"/{name}", f"Unexpected build entry: {name}")
-            self.assertFalse(name.endswith((".o", ".elf", ".ko", "miaui-web-manager")), f"Unexpected binary in src tarball: {name}")
+            self.assertFalse(name.endswith((".o", ".elf", ".ko", ".so", ".png", "miaui-web-manager")), f"Unexpected binary in src tarball: {name}")
 
     def test_sha256sums_manifest(self):
         rel_dir = REPO_ROOT / "release"
