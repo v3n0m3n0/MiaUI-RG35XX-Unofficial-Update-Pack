@@ -20,7 +20,9 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-EXTREME_UIMAGE_SHA256 = "36cc228c32824e938310510d921887d704366c04d23d12ce36dd756e62f5281e"
+EXTREME_UIMAGE_SHA256 = "b0a1811e6e4872f414a7b7a160ad98b02c80f0ec5cfe935460c2754beb43cc2a"
+MINARCH_EXPECTED_MD5 = "8cdf13349a485835f711f524080a382e"
+MINUI_EXPECTED_MD5 = "80a935707d2c1068440c03cc0ba439d2"
 EXPECTED_VERMAGIC = b"vermagic=3.10.37 SMP preempt mod_unload ARMv7 p2v8 "
 
 # Constructed dynamically so this test file itself holds no literal personal strings.
@@ -110,6 +112,7 @@ class TestReleasePack(unittest.TestCase):
                 "rootfs/opt/minui/bin/overclock.elf",
                 "rootfs/usr/sbin/usbnet.sh",
                 "rootfs/usr/sbin/wifinet.sh",
+                "rootfs/usr/sbin/hdmi-ctl.sh",
                 "rootfs/usr/bin/poweroff.sh",
                 "rootfs/etc/sysctl.d/90-zram.conf",
                 "rootfs/etc/init.d/S02clock",
@@ -130,8 +133,18 @@ class TestReleasePack(unittest.TestCase):
             }
             self.assertTrue(expected_arcs.issubset(by_arc.keys()))
             self.assertEqual(hashlib.sha256(by_arc["boot/uImage"]).hexdigest(), EXTREME_UIMAGE_SHA256)
+            self.assertEqual(hashlib.md5(by_arc["rootfs/opt/minui/bin/minarch.elf"]).hexdigest(), MINARCH_EXPECTED_MD5)
+            self.assertEqual(hashlib.md5(by_arc["rootfs/opt/minui/bin/minui.elf"]).hexdigest(), MINUI_EXPECTED_MD5)
             self.assertEqual(by_arc["userdata/Profile/kernel_profile"], b"extreme\n")
             self.assertTrue(plan_files["userdata/Shaders/Dot_Matrix.glsl"].get("k"))
+            shaders = [p for p in plan_files if p.startswith("userdata/Shaders/") and p.endswith(".glsl")]
+            self.assertEqual(len(shaders), 10)
+            self.assertTrue(all(plan_files[p].get("k") is True for p in shaders))
+            cores = [p for p in plan_files if p.endswith("_libretro.so")]
+            self.assertEqual(cores, [], f"Selective Update Pack must remain core-free, got {cores}")
+            self.assertIn("userdata/Emus/SS.pak/launch.sh", plan_files)
+            self.assertIn("userdata/Emus/SS.pak/default.cfg", plan_files)
+            self.assertIn("userdata/Emus/N64.pak/default.cfg", plan_files)
 
             for arc_name, raw in by_arc.items():
                 meta = plan_files[arc_name]

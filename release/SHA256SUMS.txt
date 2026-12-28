@@ -1,3 +1,3 @@
-c87be249b7f3b66b41070bc646b379f5592bfaae42224ec25d452d2ce89e2ff8  MiaUI-RG35XX-Extensions-src_v3.0.0.tar.gz
-4f024ae97a29f76ecd75f553ad529578c78e337b252ea7419707873be66b5cbd  MiaUI-Unofficial-Update-Pack_v3.0.0.zip
+aaeb4ddd199b187c8834fa51107b699fd5378dad5b331d195a86bb4e11e507de  MiaUI-RG35XX-Extensions-src_v4.0.0.tar.gz
+437e48d9b1736d18e5cfd768b2094429ebfb219885e061655211abfc4faaea90  MiaUI-Unofficial-Update-Pack_v4.0.0.zip
 8744025fa8d363e42bc936778bd5c1d4184f228b0c28453a83244f1eabd41821  README.md

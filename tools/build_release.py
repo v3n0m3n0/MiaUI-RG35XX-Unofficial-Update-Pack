@@ -25,8 +25,10 @@ import zlib
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEFAULT_SOURCE_DIR = REPO_ROOT.parent / "RG35XX"
-DETERMINISTIC_MTIME = 1798070400  # 2026-12-24 UTC
-EXTREME_UIMAGE_SHA256 = "36cc228c32824e938310510d921887d704366c04d23d12ce36dd756e62f5281e"
+DETERMINISTIC_MTIME = 1798416000  # 2026-12-28 UTC
+EXTREME_UIMAGE_SHA256 = "b0a1811e6e4872f414a7b7a160ad98b02c80f0ec5cfe935460c2754beb43cc2a"
+MINARCH_EXPECTED_MD5 = "8cdf13349a485835f711f524080a382e"
+MINUI_EXPECTED_MD5 = "80a935707d2c1068440c03cc0ba439d2"
 EXPECTED_VERMAGIC = b"vermagic=3.10.37 SMP preempt mod_unload ARMv7 p2v8 "
 
 EMU_CFG_SPECS = [
@@ -34,6 +36,9 @@ EMU_CFG_SPECS = [
     ("PSP.pak/launch.sh", 493),
     ("PSP.pak/default.cfg", 420),
     ("FLY.pak/default.cfg", 420),
+    ("N64.pak/default.cfg", 420),
+    ("SS.pak/launch.sh", 493),
+    ("SS.pak/default.cfg", 420),
     ("MD.pak/launch.sh", 493),
     ("VB.pak/launch.sh", 493),
     ("MAME2003P.pak/launch.sh", 493),
@@ -88,6 +93,16 @@ def collect_artifacts(source_dir: pathlib.Path) -> list[dict]:
             f"uImage-rg35xx-extreme SHA-256 mismatch ({uimage_sha} != {EXTREME_UIMAGE_SHA256}); "
             "refusing to package unexpected kernel"
         )
+
+    minarch_path = source_dir / "src" / "minarch" / "build" / "rg35xx" / "minarch.elf"
+    minarch_md5 = md5_bytes(minarch_path.read_bytes())
+    if minarch_md5 != MINARCH_EXPECTED_MD5:
+        raise ValueError(f"minarch.elf MD5 mismatch ({minarch_md5} != {MINARCH_EXPECTED_MD5})")
+
+    minui_path = source_dir / "src" / "minui" / "build" / "rg35xx" / "minui.elf"
+    minui_md5 = md5_bytes(minui_path.read_bytes())
+    if minui_md5 != MINUI_EXPECTED_MD5:
+        raise ValueError(f"minui.elf MD5 mismatch ({minui_md5} != {MINUI_EXPECTED_MD5})")
 
     specs: list[dict] = [
         {
@@ -184,6 +199,15 @@ def collect_artifacts(source_dir: pathlib.Path) -> list[dict]:
             "src": source_dir / "skeleton" / "SYSTEM" / "usr" / "sbin" / "wifinet.sh",
             "p": "/usr/sbin/wifinet.sh",
             "n": "rootfs/usr/sbin/wifinet.sh",
+            "m": 493,
+            "u": 0,
+            "g": 0,
+            "text_lf": True,
+        },
+        {
+            "src": source_dir / "skeleton" / "SYSTEM" / "usr" / "sbin" / "hdmi-ctl.sh",
+            "p": "/usr/sbin/hdmi-ctl.sh",
+            "n": "rootfs/usr/sbin/hdmi-ctl.sh",
             "m": 493,
             "u": 0,
             "g": 0,
@@ -439,6 +463,10 @@ def build_plan(artifacts: list[dict], version: str, created: str | None = None) 
             {"p": "/etc/sysctl.d", "m": 493, "u": 0, "g": 0},
             {"p": "/lib/modules/3.10.37", "m": 493, "u": 0, "g": 0},
             {"p": "/lib/modules/3.10.37/usb", "m": 493, "u": 0, "g": 0},
+            {"p": "/userdata/Emus/SS.pak", "m": 511, "u": 1000, "g": 100},
+            {"p": "/userdata/Bios/SS", "m": 511, "u": 1000, "g": 100},
+            {"p": "/userdata/Bios/PSP", "m": 511, "u": 1000, "g": 100},
+            {"p": "/userdata/Roms/Sega Saturn (SS)", "m": 511, "u": 1000, "g": 100},
             {"p": "/userdata/Profile/bin", "m": 511, "u": 1000, "g": 100},
             {"p": "/userdata/Profile/modules", "m": 511, "u": 1000, "g": 100},
             {"p": "/userdata/Profile/modules/3.10.37", "m": 511, "u": 1000, "g": 100},
@@ -569,6 +597,29 @@ def build_source_archive(rg35xx_dir: pathlib.Path, out_tar_gz: pathlib.Path, ver
         ],
     )
     diff_out = _sanitize_source_bytes(diff_out)
+    diff_wt = subprocess.check_output(
+        [
+            "git",
+            "-C",
+            str(rg35xx_dir),
+            "diff",
+            "HEAD",
+            "--",
+            "external/python/ra_fetch",
+            "skeleton",
+            "src",
+            "tests",
+            "tools",
+            ":(exclude)src/romstore",
+            ":(exclude)tests/romstore",
+            ":(exclude)tools/build_love_armv7.ps1",
+            ":(exclude)tools/build_romstore_pak.ps1",
+            ":(exclude)*.so",
+            ":(exclude)*.elf",
+            ":(exclude)*.png",
+        ],
+    )
+    diff_wt = _sanitize_source_bytes(diff_wt)
     changed_files = subprocess.check_output(
         [
             "git",
@@ -577,7 +628,24 @@ def build_source_archive(rg35xx_dir: pathlib.Path, out_tar_gz: pathlib.Path, ver
             "diff",
             "--name-only",
             "--diff-filter=ACMRT",
-            "origin/main..HEAD",
+            "origin/main",
+            "--",
+            "external/python/ra_fetch",
+            "skeleton",
+            "src",
+            "tests",
+            "tools",
+        ],
+        text=True,
+    ).splitlines()
+    untracked_files = subprocess.check_output(
+        [
+            "git",
+            "-C",
+            str(rg35xx_dir),
+            "ls-files",
+            "--others",
+            "--exclude-standard",
             "--",
             "external/python/ra_fetch",
             "skeleton",
@@ -592,7 +660,8 @@ def build_source_archive(rg35xx_dir: pathlib.Path, out_tar_gz: pathlib.Path, ver
     with gzip.GzipFile(fileobj=buf, mode="wb", mtime=0) as gz:
         with tarfile.open(fileobj=gz, mode="w", format=tarfile.PAX_FORMAT) as tf:
             _add_bytes_to_tar(tf, f"miaui-extensions-v{version}.patch", diff_out, mode=0o644)
-            for rel in sorted(set(changed_files)):
+            _add_bytes_to_tar(tf, f"miaui-extensions-v{version}-updates.patch", diff_wt, mode=0o644)
+            for rel in sorted(set(changed_files) | set(untracked_files)):
                 if _is_excluded_source(rel):
                     continue
                 src_file = rg35xx_dir / rel
