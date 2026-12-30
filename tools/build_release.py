@@ -25,9 +25,9 @@ import zlib
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 DEFAULT_SOURCE_DIR = REPO_ROOT.parent / "RG35XX"
-DETERMINISTIC_MTIME = 1798416000  # 2026-12-28 UTC
-EXTREME_UIMAGE_SHA256 = "b0a1811e6e4872f414a7b7a160ad98b02c80f0ec5cfe935460c2754beb43cc2a"
-MINARCH_EXPECTED_MD5 = "8cdf13349a485835f711f524080a382e"
+DETERMINISTIC_MTIME = 1798675200  # 2026-12-31 UTC
+EXTREME_UIMAGE_SHA256 = "2ab992b8d48b35a8b35e8deaa6906511204720eb22d0fa7c3f5040e1989ff2e3"
+MINARCH_EXPECTED_MD5 = "5ca32b1b36d677ca176305da04d955fd"
 MINUI_EXPECTED_MD5 = "80a935707d2c1068440c03cc0ba439d2"
 EXPECTED_VERMAGIC = b"vermagic=3.10.37 SMP preempt mod_unload ARMv7 p2v8 "
 
@@ -684,7 +684,7 @@ def write_sha256sums(release_dir: pathlib.Path) -> pathlib.Path:
     )
     lines = [f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}" for f in files_to_hash]
     sums_path = release_dir / "SHA256SUMS.txt"
-    sums_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    sums_path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     return sums_path
 
 

@@ -20,8 +20,8 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-EXTREME_UIMAGE_SHA256 = "b0a1811e6e4872f414a7b7a160ad98b02c80f0ec5cfe935460c2754beb43cc2a"
-MINARCH_EXPECTED_MD5 = "8cdf13349a485835f711f524080a382e"
+EXTREME_UIMAGE_SHA256 = "2ab992b8d48b35a8b35e8deaa6906511204720eb22d0fa7c3f5040e1989ff2e3"
+MINARCH_EXPECTED_MD5 = "5ca32b1b36d677ca176305da04d955fd"
 MINUI_EXPECTED_MD5 = "80a935707d2c1068440c03cc0ba439d2"
 EXPECTED_VERMAGIC = b"vermagic=3.10.37 SMP preempt mod_unload ARMv7 p2v8 "
 
@@ -214,6 +214,7 @@ class TestReleasePack(unittest.TestCase):
             "src/kernel-rg35xx/patches/0039-owlfb-hdmi-mirror-null-guards-and-clean-disable.patch",
             "src/kernel-rg35xx/patches/0040-atc260x-gauge-silence-discharge-resistor-err-on-extr.patch",
             "src/kernel-rg35xx/patches/0041-sound-owl-fix-mono-playback-double-speed.patch",
+            "src/kernel-rg35xx/patches/0042-usb-dwc3-fix-dangling-xhci-and-plugstate-guards.patch",
             "src/common/zram_ctl.h",
             "src/common/gpu_ctl.h",
             "src/common/hdmi_ctl.h",
